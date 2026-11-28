@@ -53,7 +53,7 @@ Pick your take → **Retry transcription**. Completed work is reused. Audio stay
 | One event-driven listener | Sleeps between shortcuts; no idle polling |
 | Audio before HTTP setup | Capture gets first dibs |
 | Pause-aware chunks near **25 seconds** | Groq works while you're still yapping |
-| **150 ms** release grace | A tiny finger slip needn't end your thought |
+| **Immediate release** | No added wait between shortcut release and stopping capture |
 | Workers that exit | Recording and API memory leave with the job |
 | Local paragraph formatting | No extra formatting-model call |
 | Saved text → clipboard → paste attempt | Paste trouble doesn't eat your words |

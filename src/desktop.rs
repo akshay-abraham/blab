@@ -229,7 +229,6 @@ async fn run(cfg: Config) -> Result<()> {
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut active: Option<Active> = None;
     let mut held = false;
-    let mut release_deadline = None;
     let gate = Arc::new(paste::Gate::default());
     if !screen_locked {
         gate.allow();
@@ -259,24 +258,20 @@ async fn run(cfg: Config) -> Result<()> {
                 let Some(event)=event else {break;};
                 if event.session_handle().as_str()!=session_path || event.shortcut_id()!=shortcut_id || held || screen_locked {continue;}
                 held=true;gate.block();
-                if release_deadline.take().is_some() && active.as_ref().is_some_and(|(_,input)|input.is_some()) {continue;}
                 if start(&mut active)?=="busy" {notify("Blab · one thought at a time","Finishing your last take. Watch for the ready notification.",false);}
             }
             event=released.next()=>{
                 let Some(event)=event else {break;};
                 if event.session_handle().as_str()==session_path && event.shortcut_id()==shortcut_id {
-                    held=false;release_deadline=Some(tokio::time::Instant::now()+std::time::Duration::from_millis(150));
+                    held=false;
+                    stop(&mut active);
+                    if !screen_locked {gate.allow();}
                 }
-            }
-            _=async {match release_deadline {Some(deadline)=>tokio::time::sleep_until(deadline).await,None=>std::future::pending().await}}=>{
-                release_deadline=None;
-                stop(&mut active);
-                if !screen_locked && !held {gate.allow();}
             }
             event=locked.next()=>{
                 let Some(event)=event else {store::log("screen lock subscription closed");break;};
                 screen_locked=event.body().deserialize::<bool>().unwrap_or(true);
-                if screen_locked {held=false;release_deadline=None;gate.block();stop(&mut active);}
+                if screen_locked {held=false;gate.block();stop(&mut active);}
                 else if !held && !active.as_ref().is_some_and(|(_,input)|input.is_some()) {gate.allow();}
             }
             _=closed.next()=>{store::log("shortcut session closed");break;}
@@ -284,7 +279,7 @@ async fn run(cfg: Config) -> Result<()> {
             _=tokio::signal::ctrl_c()=>{break;}
             finished=async {match active.as_mut(){Some((child,_))=>child.wait().await,None=>std::future::pending().await}}=>{
                 if finished.is_err(){store::log("worker wait failed");}
-                active=None;release_deadline=None;if !screen_locked && !held {gate.allow();}
+                active=None;if !screen_locked && !held {gate.allow();}
             }
             incoming=socket.accept()=>{
                 let (mut client,_)=incoming?;
@@ -306,7 +301,7 @@ async fn run(cfg: Config) -> Result<()> {
                         "paste-status"=>if paste_pending {"permission-pending"}else if keyboard.as_ref().is_some_and(|device|device.usable()) {"ready"}else{paste_problem.as_str()},
                         "paste"=>if paste_pending {"permission-pending"}else{"blocked"},
                         "can-paste"=>if gate.ticket().is_some() {"yes"}else{"no"},
-                        "stop"=>{release_deadline=None;let result=stop(&mut active);if !screen_locked && !held {gate.allow();}result},
+                        "stop"=>{let result=stop(&mut active);if !screen_locked && !held {gate.allow();}result},
                         "status"=>match &active {Some((_,Some(_)))=>"recording",Some(_)=>"processing",None=>"idle"},
                         _=>"unknown command",
                     };

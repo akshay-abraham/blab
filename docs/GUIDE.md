@@ -47,7 +47,7 @@ systemctl --user disable --now blab.service
 
 Missing dependencies appear before listener startup. For Fedora and Arch, setup suggests a package-manager command. The **c** action copies that command and exits; review it in your shell and press Enter yourself. If the clipboard tool is missing, quit to print the command for manual selection. No parent-shell injection, automatic installation, or device-permission changes take place. Package suggestions do not certify Arch desktop compatibility.
 
-A 150 ms release grace lets a quick re-press continue the same recording. Explicit stop, screen lock, and shutdown do not wait for the grace period. This handles brief key releases; keyboards do not report how hard you press.
+Releasing the shortcut stops capture as soon as the desktop reports the release. There is no added grace timer. Press again after the previous take finishes to start a new one. Keyboards report key state, not how hard you press.
 
 ## Clipboard and automatic paste
 

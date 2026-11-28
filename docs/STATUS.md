@@ -7,7 +7,7 @@ Scope: the current **Fedora KDE Plasma / Wayland / Groq** release. Checked items
 ## Shipped
 
 - [x] Rust application and Rust automated tests; no Python source files on `main`.
-- [x] Hold shortcut, login listener, 150 ms release grace, and native PipeWire capture.
+- [x] Hold shortcut, login listener, immediate stop on release, and native PipeWire capture.
 - [x] Pause-aware chunks near 25 seconds; transcription continues while speaking.
 - [x] Groq keys: hidden add/import/remove, health reports, random request selection, individual cooldowns, and failover.
 - [x] Saved transcripts, clipboard delivery, and ready/failure notifications.
@@ -25,7 +25,7 @@ Scope: the current **Fedora KDE Plasma / Wayland / Groq** release. Checked items
 
 - [ ] **Automatic paste:** code attempts an existing ydotool helper after clipboard delivery. That helper is not installed on the author's current system, so real insertion is not validated here. Manual clipboard paste works.
 - [ ] **Desktop lifecycle:** validate screen lock, suspend/resume, portal restart, logout/login, USB/Bluetooth disconnects, and default-microphone changes as separate scenarios. The screen-lock stop hook is implemented.
-- [ ] **Physical shortcut edges:** test rapid re-presses, modifier-release order, autorepeat, different layouts, and long holds on real hardware. A 150 ms release grace is implemented.
+- [ ] **Physical shortcut edges:** test rapid re-presses, modifier-release order, autorepeat, different layouts, and long holds on real hardware. Release stops capture without an added grace timer.
 - [ ] **Failure coverage:** auth rejection and HTTP 429 failover, storage-pressure retention, full-budget tail recovery, timestamp overlap, and truncated journals have automated coverage. Actual filesystem exhaustion, clipboard hangs/failure, abrupt power loss, and all crash windows need more coverage.
 - [ ] **Language quality:** English with Groq Turbo is user-tested. Other models/languages and mixed speech need evidence; Malayalam auto-detection was reported unsuccessful.
 

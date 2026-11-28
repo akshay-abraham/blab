@@ -6,6 +6,7 @@
 - Keep the listener responsive during authorization and input delivery, invalidate pending paste after a new hold or screen lock, and release the key after errors/timeouts.
 - Add `blab paste-status` and show permission status in diagnostics.
 - Add **s** to skip dependency checks for the current setup session.
+- Remove the 150 ms key-release grace: stop capture immediately when the desktop reports release.
 - Keep this candidate unpublished until the maintainer manually tests and approves it.
 
 ## Portal fix included in 0.2.0

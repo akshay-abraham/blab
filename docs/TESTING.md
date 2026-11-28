@@ -22,7 +22,7 @@ Useful commands: `blab version`, `blab doctor`, and `blab status`. Do not includ
 - [ ] API-key input stays hidden and Ctrl+C restores the terminal.
 - [ ] Hold starts capture, release stops it, and the microphone closes afterward.
 - [ ] Ready notification arrives after text is available on the clipboard.
-- [ ] Re-press within 150 ms continues recording; a longer release ends it.
+- [ ] Shortcut release stops capture immediately, without an added grace timer; re-pressing while processing shows the busy notification.
 - [ ] An unavailable paste helper leaves the clipboard intact; test automatic paste separately after approving desktop keyboard access in the 0.2.0 candidate.
 - [ ] Manual paste preserves Unicode, punctuation, and paragraphs.
 - [ ] Worker exits after processing; listener remains quiet at idle.
