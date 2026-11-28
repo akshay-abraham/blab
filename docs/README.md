@@ -5,6 +5,7 @@ Tiny app. Plenty of Linux out there. Here is the useful stuff without turning th
 | You want to… | Go here |
 | --- | --- |
 | Install, configure, recover a recording | [The guide](GUIDE.md) |
+| See shipped features and remaining validation | [Release status](STATUS.md) |
 | See what has actually worked | [System and language checklist](SUPPORT.md) |
 | Understand the speed decisions and measurements | [Performance](PERFORMANCE.md) |
 | Test your weird Linux combination | [Contributor test checklist](TESTING.md) |
