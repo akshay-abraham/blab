@@ -1,6 +1,8 @@
-# Blab 0.2.0 candidate
+# Blab 0.2.0 release checklist
 
-The local candidate is `0.2.0-rc.2`. Publication requires the maintainer's explicit approval after manual testing. A green CI run or a KDE permission grant does not publish this candidate.
+The maintainer accepted the local `0.2.0-rc.2` build and approved release on 2026-11-28, on Fedora 45 / KDE Plasma 6.8.3 / Wayland. Unchecked scenarios below remain open regression work; acceptance does not claim each one was individually tested.
+
+- [x] Maintainer acceptance and release approval.
 
 ## Changes to test
 
@@ -9,8 +11,8 @@ The local candidate is `0.2.0-rc.2`. Publication requires the maintainer's expli
 - [ ] Resize the TUI to 80 × 24 and verify the menu, onboarding, privacy page, and input dialog remain usable.
 - [ ] Release the hold shortcut and verify capture ends immediately, without the previous 150 ms grace period.
 - [ ] If dependency checks fail, press **s** to skip checks and continue onboarding. Skipping leaves required tools required; it does not install them or mark the failed checks successful.
-- [ ] Approve the native KDE keyboard-control dialog. Blab requests keyboard access only, without screen capture, pointer control, or another input daemon.
-- [ ] `blab paste-status` reports `ready` after approval.
+- [x] Approve the native KDE keyboard-control dialog. Blab requests keyboard access only, without screen capture, pointer control, or another input daemon.
+- [x] `blab paste-status` reports `ready` after approval and after restarting the local candidate.
 - [ ] In an empty editor or browser text field, hold the recording shortcut, speak, and release. The result appears once and remains on the clipboard.
 - [ ] Test a text-entry program inside Foot. The native Paste key should use Foot's clipboard binding.
 - [ ] Copy the result manually with Ctrl+V in a normal text field; ensure Unicode and paragraphs survive.
@@ -25,7 +27,7 @@ The local candidate is `0.2.0-rc.2`. Publication requires the maintainer's expli
 - Paste gate cancellation, release after a failed press, and release after a timed-out press use synthetic tests without injecting input.
 - The PTY test uses a missing D-Bus socket to exercise dependency-check skipping consistently.
 
-## Work beyond this candidate
+## Work beyond 0.2.0
 
 - [ ] Additional Linux distributions, desktops, X11, architectures, and providers.
 - [ ] Controlled keypress-to-audio, release-to-clipboard, and peak-worker-memory benchmarks.
@@ -35,6 +37,6 @@ The local candidate is `0.2.0-rc.2`. Publication requires the maintainer's expli
 - [ ] Configure crates.io trusted publishing, then enable its repository variable. GitHub tag releases already work; Cargo publication is currently manual.
 - [ ] Finish browser-side deletion of the mistaken `balb` crate if desired; its published version is already yanked.
 
-## After approval
+## Release steps
 
-Set the stable version to `0.2.0`, update the changelog, and pass CI on the exact release commit. Merge the candidate, push the stable version tag, and publish the crate. Until approval, do not push a release tag or run `cargo publish` without `--dry-run`.
+Set the stable version to `0.2.0`, update the changelog, and pass CI on the exact release commit. Merge the approved changes, push the stable version tag, and publish the crate. Future releases require their own maintainer approval.

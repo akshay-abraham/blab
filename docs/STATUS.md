@@ -1,6 +1,6 @@
 # What is finished, and what still needs work?
 
-> This audit describes the published 0.1.2 baseline and its portal-fix work. The `next/0.2.0` candidate replaces the ydotool path with a keyboard-only desktop portal and adds **s** to skip checks. Those changes await manual testing and explicit release approval. See [the candidate checklist](RELEASE-CHECKLIST.md).
+> This audit describes Blab 0.2.0, approved after maintainer acceptance of the local 0.2.0-rc.2 build on Fedora KDE Wayland. It includes native keyboard-portal paste, skippable dependency checks, immediate release, and the refreshed control center. Approval does not certify every application or failure scenario. See [the release checklist](RELEASE-CHECKLIST.md).
 
 Scope: the current **Fedora KDE Plasma / Wayland / Groq** release. Checked items have code or evidence described below. Hardware, language, and failure scenarios still need their own validation.
 
@@ -14,6 +14,8 @@ Scope: the current **Fedora KDE Plasma / Wayland / Groq** release. Checked items
 - [x] At least 15 days of audio retention, with protection from early storage-pressure eviction.
 - [x] `blab retry`: select a take, retry unfinished work, copy text, or open its audio folder.
 - [x] Guided onboarding, everyday control center, arrow navigation, hidden inputs, and terminal resize handling.
+- [x] Separate event-driven TUI with native cards, a static waveform, and a privacy/permissions page. Opening it does not probe the desktop or listener.
+- [x] Keyboard-only desktop portal session for best-effort paste; native permission restored on the current system and `blab paste-status` reports `ready`.
 - [x] Fedora/Arch missing-tool suggestions, with copy-and-exit and a manual-copy fallback.
 - [x] Repeated portal checks use fresh D-Bus connections; a connection failure does not imply that an installed backend needs reinstalling.
 - [x] GPLv3, branding, SVG/PNG assets, contribution docs, and AI-assistance disclosure.
@@ -23,7 +25,7 @@ Scope: the current **Fedora KDE Plasma / Wayland / Groq** release. Checked items
 
 ## Implemented, with important validation still open
 
-- [ ] **Automatic paste:** code attempts an existing ydotool helper after clipboard delivery. That helper is not installed on the author's current system, so real insertion is not validated here. Manual clipboard paste works.
+- [ ] **Automatic paste across applications:** 0.2.0 uses the keyboard-only desktop portal after clipboard delivery; it needs no ydotool helper. The maintainer accepted the local build, but insertion across browser fields, editors, and terminals still needs an application/version matrix. Portal acceptance does not prove that a field consumed Paste.
 - [ ] **Desktop lifecycle:** validate screen lock, suspend/resume, portal restart, logout/login, USB/Bluetooth disconnects, and default-microphone changes as separate scenarios. The screen-lock stop hook is implemented.
 - [ ] **Physical shortcut edges:** test rapid re-presses, modifier-release order, autorepeat, different layouts, and long holds on real hardware. Release stops capture without an added grace timer.
 - [ ] **Failure coverage:** auth rejection and HTTP 429 failover, storage-pressure retention, full-budget tail recovery, timestamp overlap, and truncated journals have automated coverage. Actual filesystem exhaustion, clipboard hangs/failure, abrupt power loss, and all crash windows need more coverage.

@@ -4,7 +4,7 @@
 
 **Hold to speak. Release to copy.**
 
-A small Rust dictation app for Fedora KDE Plasma on Wayland. Hold **Meta+Space**, speak, then release. Blab finishes transcribing with Groq Whisper, saves the text, copies it to your clipboard, and sends a desktop notification. It then attempts automatic paste through the desktop keyboard portal (0.2.0 candidate). Clipboard delivery remains the primary result.
+A small Rust dictation app for Fedora KDE Plasma on Wayland. Hold **Meta+Space**, speak, then release. Blab finishes transcribing with Groq Whisper, saves the text, copies it to your clipboard, and sends a desktop notification. It then attempts automatic paste through the desktop keyboard portal. Clipboard delivery remains the primary result.
 
 Blab is **AI-assisted and vibe coded with OpenAI Codex**, with direction and review from its human author. Treat this as an early project: the tests and documented limits matter more than claims about speed or reliability. Contributions, independent review, and reproducible measurements are welcome.
 
@@ -53,7 +53,7 @@ Releasing the shortcut stops capture as soon as the desktop reports the release.
 
 ## Clipboard and automatic paste
 
-In the 0.2.0 candidate, Blab saves text, copies it, and then requests a native Paste key through the desktop keyboard portal. There is no setup preference. KDE may show a keyboard-control permission dialog; this requests keyboard access only. Blab does not request screen capture or pointer control, install another input daemon, or change device permissions. An approved restore token is kept in an owner-only `paste-session.json` under the Blab configuration directory.
+Blab saves text, copies it, and then requests a native Paste key through the desktop keyboard portal. There is no setup preference. KDE may show a keyboard-control permission dialog; this requests keyboard access only. Blab does not request screen capture or pointer control, install another input daemon, or change device permissions. An approved restore token is kept in an owner-only `paste-session.json` under the Blab configuration directory.
 
 Run `blab paste-status` to check whether keyboard permission is ready, pending, or unavailable. If access was denied or revoked, restart Blab to request a new session. Clipboard delivery remains available while permission is pending or unavailable. The shortcut listener keeps handling keys while a portal permission dialog is open.
 

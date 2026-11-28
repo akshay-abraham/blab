@@ -4,7 +4,7 @@ Every push to `main` and every pull request runs formatting, Clippy, synthetic/m
 
 ## Ship a release
 
-1. Complete the [manual candidate checklist](RELEASE-CHECKLIST.md) and obtain explicit maintainer approval.
+1. Review the [manual candidate checklist](RELEASE-CHECKLIST.md), record actual test evidence and remaining gaps, and obtain explicit maintainer approval.
 2. Update `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md`; commit and push to `main`.
 3. Wait for CI to pass.
 4. Push a matching version tag:

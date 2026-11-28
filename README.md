@@ -2,8 +2,6 @@
 
 # Blab
 
-> **0.2.0 candidate:** native automatic paste and skippable dependency checks are under manual testing. The current crates.io release is still 0.1.2. [Test checklist](docs/RELEASE-CHECKLIST.md).
-
 ### Your mouth just got a keybinding.
 
 **100% Rust application and tests. Linux-first. Hold, yap, done.**
@@ -60,7 +58,7 @@ Pick your take → **Retry transcription**. Completed work is reused. Audio stay
 
 **Prototype idle sample: 6.4 MiB RSS, one thread, zero CPU ticks over 10 seconds.** That's one measured build on one laptop, not a universal promise. [Measurements and performance decisions](docs/PERFORMANCE.md).
 
-The 0.2.0 candidate uses the desktop keyboard portal for automatic paste, after native permission approval. It sends a single Paste key press and release, without a separate input daemon. Paste remains best effort: focus, permissions, and application bindings vary. Your transcript stays saved and copied. Audio goes to Groq; internet, API limits, and provider charges apply. [Privacy](SECURITY.md).
+Blab uses the desktop keyboard portal for automatic paste, after native permission approval. It sends a single Paste key press and release, without a separate input daemon. Paste remains best effort: focus, permissions, and application bindings vary. Your transcript stays saved and copied. Audio goes to Groq; internet, API limits, and provider charges apply. [Privacy](SECURITY.md).
 
 **Groq Whisper is the default for fast cloud transcription.** Local inference doesn't need to compete with the rest of your laptop for memory. Self-hosted transcription, including an Ollama integration if it can supply the needed audio API, is on the [roadmap](docs/ROADMAP.md). Those backends are future work, not a feature we're pretending ships today.
 

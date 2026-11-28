@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0: candidate, awaiting manual approval
+## 0.2.0: 2026-11-28
 
 - Replace the optional ydotool path with a keyboard-only desktop portal session and clipboard-first native Paste key delivery.
 - Keep the listener responsive during authorization and input delivery, invalidate pending paste after a new hold or screen lock, and release the key after errors/timeouts.
@@ -10,7 +10,7 @@
 - Refresh the native TUI with rounded cards, an orange waveform, onboarding steps, and clearer keyboard hints.
 - Add a privacy and permissions page with the source link, Groq network use, and local storage boundaries.
 - Open the control center without probing the desktop or listener; block on terminal events at idle and run requested checks in a background task.
-- Keep this candidate unpublished until the maintainer manually tests and approves it.
+- Release after maintainer acceptance of the local 0.2.0-rc.2 build on Fedora KDE Wayland. Broader platform, language, lifecycle, and failure validation remain open.
 
 ## Portal fix included in 0.2.0
 
