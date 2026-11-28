@@ -7,7 +7,6 @@ description = "Hold to speak. Release to copy. A small Groq dictation tool for K
 license = "GPL-3.0-only"
 readme = "README.md"
 repository = "https://github.com/akshay-abraham/balb"
-homepage = "https://github.com/akshay-abraham/balb"
 keywords = ["dictation", "whisper", "wayland", "linux", "speech-to-text"]
 categories = ["command-line-utilities", "multimedia::audio"]
 

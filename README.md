@@ -4,74 +4,47 @@
 
 ### Hold Meta+Space. Yap your bullshit. Ctrl+V.
 
-**Linux first. Rust powered. Performance obsessed.**
+**Your mouth just got a keybinding. Linux-first. Rust-powered. Performance obsessed.**
 
-Your mouth has a clipboard now. Balb is a GPLv3 dictation app built for people who want to speak their mind and get on with their day. No floating GUI circus. No browser engine babysitting your hotkey. Just hold, yap, release, paste.
+Your voice should feel like an extension of your keyboard. Hold, speak, release. Balb sends a **“your yapping is ready”** notification. Hit the programmer's favorite keybinding—**Ctrl+V**—and paste wherever you like.
 
-1. Hold **Meta+Space**.
-2. Speak. Rant. Explain the bug to your rubber duck.
-3. Release. Groq Whisper finishes the transcript.
-4. Get the **“your yapping is ready”** notification.
-5. Hit the programmer's favorite keybinding: **Ctrl+V**. Paste wherever you like.
+<p align="center"><kbd>Meta</kbd> + <kbd>Space</kbd> → yap → release → notification → <kbd>Ctrl</kbd> + <kbd>V</kbd></p>
 
-No surprise auto-typing into the wrong window. You control the paste.
+**Foot-terminal energy:** start snappy, stay small, get out of the way. No floating overlay circus. No whole-ass browser engine for a microphone button. Your last gigabyte deserves better.
+
+Long rant? Groq Whisper transcribes chunks while you speak, with pauses near **25 seconds** shaping the cuts. Balb keeps the pieces in order, adds paragraph breaks, and copies the finished text. You control the paste.
+
+**Local idle-listener sample: 6.4 MiB RSS. One thread. Zero CPU ticks over 10 seconds.** [Numbers and limits](docs/PERFORMANCE.md).
 
 ## Install
 
-Currently targets **Fedora KDE Plasma on Wayland**. Rust **1.89+**, a C compiler, PipeWire, and a Groq API key are required.
+First release: **Fedora KDE Plasma on Wayland + Groq**. Requires Rust **1.89+** and a Groq API key.
 
-English dictation is user-tested on Fedora 45 / KDE Plasma 6.8.3 / Wayland. Other systems and languages need testing; a Malayalam attempt was reported unsuccessful. See the [support matrix](docs/SUPPORT.md). Contributors are welcome to test, improve, and polish their own Linux setup.
-
-System dependencies on Fedora KDE:
+Suggested Fedora KDE dependencies—check the command for your distribution/version:
 
 ```sh
 sudo dnf install gcc pipewire-utils wireplumber wl-clipboard libnotify xdg-desktop-portal-kde
 ```
 
-Install a published release with Cargo:
+Install a published release:
 
 ```sh
 cargo install balb --locked
 balb setup
 ```
 
-If the first crates.io release is not available yet, install from this source checkout:
+Add your key, pick a hold shortcut, and choose **Start / restart Balb**. KDE may ask you to confirm the binding once. Setup lives in your terminal; the little listener starts at login and workers exit when they're done.
 
-```sh
-cargo install --path . --locked
-balb setup
-```
+From a source checkout, use `cargo install --path . --locked` instead. This also works before the first crates.io publication.
 
-Cargo warns about missing runtime tools. Setup checks your desktop and microphone, installs the per-user service/icon, and lets you add your API keys. Choose **Start / restart Balb**, then confirm KDE's shortcut prompt if shown. No root privileges are needed for the app itself.
+Audio goes to Groq; internet, API limits, and provider charges apply. [Privacy and security](SECURITY.md).
 
-Publishing is separate from pushing this repository; builds and commits do not publish automatically.
+## Bring your weird Linux
 
-## Small listener. Big yap.
+Help us get this tiny yapping machine working everywhere. **Test your setup, tick its checklist entry, and open a PR with versions, results, notes, and any bugs.** Compatibility reports, performance fixes, UI polish, and documentation patches are welcome.
 
-- **Rust core.** A sleeping, event-driven listener. Recording and networking run in a worker that exits when finished.
-- **Long-rant friendly.** Bounded audio chunks upload while you speak. Word timestamps join the text; pauses help shape paragraphs.
-- **Bring your API key.** Add a key, check its health, and get back to talking.
-- **Ratatui setup.** Configure keys, microphone, shortcut, limits, and recovery in your terminal. It runs only when you open it.
-- **Recoverable.** Incremental audio/results stay on disk if a request fails. Successful recordings shed their audio.
-- **Housekeeping.** Private files, rotating diagnostics, automatic old-session cleanup. Keys and transcript text stay out of logs.
+[System checklist](docs/SUPPORT.md) · [How to test](docs/TESTING.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Full guide](docs/GUIDE.md)
 
-Groq handles transcription remotely: internet, provider limits, and API charges apply. Review important transcripts. A local idle sample measured **6.4 MiB RSS**, **4.0 MiB PSS**, and **zero CPU ticks over 10 seconds**. These are observations, not guarantees. [Measurement details](docs/PERFORMANCE.md).
+English dictation is user-tested on Fedora 45 / KDE Plasma 6.8.3 / Wayland. Other combinations need evidence; Malayalam needs improvement. Sarvam and expanded OS support are planned.
 
-## Useful commands
-
-```sh
-balb setup       # API keys, settings, health, recovery
-balb doctor      # System dependency checks
-balb status      # Idle, recording, or processing
-balb copy        # Copy your latest transcript again
-```
-
-Details, storage paths, limits, and recovery: [the guide](docs/GUIDE.md).
-
-## Yes, it's vibe coded
-
-Balb is **AI-assisted and vibe coded with OpenAI Codex**, with human direction. Early project, real tests, GPLv3, no pretend security audit. Read the code, break it constructively, and send improvements.
-
-[Contributing](CONTRIBUTING.md) · [Security & privacy](SECURITY.md) · [Changelog](CHANGELOG.md) · [GPLv3 license](LICENSE)
-
-Future desktop, Linux, and model support: [the checklist](docs/ROADMAP.md). Help test a combination: [contributor test guide](docs/TESTING.md).
+Built by [Akshay](https://github.com/akshay-abraham). **AI-assisted and vibe coded with OpenAI Codex. GPLv3.** Early software, real tests, plenty to polish. [License](LICENSE).
