@@ -20,13 +20,22 @@ No surprise auto-typing into the wrong window. You control the paste.
 
 Currently targets **Fedora KDE Plasma on Wayland**. Rust **1.89+**, a C compiler, PipeWire, and a Groq API key are required.
 
+English dictation is user-tested on Fedora 45 / KDE Plasma 6.8.3 / Wayland. Other systems and languages need testing; a Malayalam attempt was reported unsuccessful. See the [support matrix](docs/SUPPORT.md). Contributors are welcome to test, improve, and polish their own Linux setup.
+
 System dependencies on Fedora KDE:
 
 ```sh
 sudo dnf install gcc pipewire-utils wireplumber wl-clipboard libnotify xdg-desktop-portal-kde
 ```
 
-From this source checkout, install the app with Cargo:
+Install a published release with Cargo:
+
+```sh
+cargo install balb --locked
+balb setup
+```
+
+If the first crates.io release is not available yet, install from this source checkout:
 
 ```sh
 cargo install --path . --locked
@@ -35,7 +44,7 @@ balb setup
 
 Cargo warns about missing runtime tools. Setup checks your desktop and microphone, installs the per-user service/icon, and lets you add your API keys. Choose **Start / restart Balb**, then confirm KDE's shortcut prompt if shown. No root privileges are needed for the app itself.
 
-This is a local-source Cargo install. A crates.io release has not been published.
+Publishing is separate from pushing this repository; builds and commits do not publish automatically.
 
 ## Small listener. Big yap.
 
@@ -65,4 +74,4 @@ Balb is **AI-assisted and vibe coded with OpenAI Codex**, with human direction. 
 
 [Contributing](CONTRIBUTING.md) · [Security & privacy](SECURITY.md) · [Changelog](CHANGELOG.md) · [GPLv3 license](LICENSE)
 
-Future desktop, Linux, and model support: [the checklist](docs/ROADMAP.md).
+Future desktop, Linux, and model support: [the checklist](docs/ROADMAP.md). Help test a combination: [contributor test guide](docs/TESTING.md).

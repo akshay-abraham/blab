@@ -1,0 +1,51 @@
+# Contributor testing checklist
+
+Help turn “not yet tested” into reproducible evidence. Pick a small scenario and report the exact system; you do not need to complete every item to contribute.
+
+## Environment
+
+- [ ] Distribution and version; desktop/window manager and version.
+- [ ] Wayland or X11; portal backend and audio service.
+- [ ] Microphone and terminal emulator; terminal size for setup issues.
+- [ ] Balb version/commit, model, language hint, and shortcut.
+
+Useful commands: `balb version`, `balb doctor`, and `balb status`. Do not include keys or credential files in reports. Use deliberately non-sensitive speech for public examples.
+
+## Setup and basic dictation
+
+- [ ] First run asks for the hold shortcut.
+- [ ] Below 80×24, resize guidance appears and setup recovers after resizing.
+- [ ] API-key input stays hidden and Ctrl+C restores the terminal.
+- [ ] Hold starts capture, release stops it, and the microphone closes afterward.
+- [ ] Ready notification arrives after text is available on the clipboard.
+- [ ] Manual paste preserves Unicode, punctuation, and paragraphs.
+- [ ] Worker exits after processing; listener remains quiet at idle.
+
+## Longer speech and language quality
+
+- [ ] Speak for 60–90 seconds, pausing near 25 seconds.
+- [ ] Check chunk order and boundaries for missing/duplicated words.
+- [ ] Test names, technical terms, numbers, and language switching.
+- [ ] Compare auto-language with an explicit hint; record the exact model.
+- [ ] Have a fluent speaker assess Malayalam or other language output.
+
+## Failure handling and desktop integration
+
+- [ ] Short holds, silence, and a new hold during processing.
+- [ ] Slow/offline network, invalid credentials, and provider throttling.
+- [ ] Recovery after a crash; disk-full and clipboard-failure behavior.
+- [ ] Screen lock, suspend/resume, logout/login, and portal restart.
+- [ ] Microphone changes, Bluetooth/USB disconnects, and default-input changes.
+- [ ] Notifications, SVG rendering, log rotation, and session cleanup.
+
+## Automated checks
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked
+python3 scripts/check-tui.py target/debug/balb
+```
+
+The normal suite uses synthetic inputs and mock HTTP. The ignored live Groq test requires a real key and consumes API quota; keep it disabled in pull-request CI. For performance reports, separate listener RSS/PSS from worker/helper memory and state recording length and build profile. See [PERFORMANCE.md](PERFORMANCE.md).
