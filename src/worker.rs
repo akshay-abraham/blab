@@ -16,20 +16,24 @@ use std::{
     thread,
 };
 
-struct Recorder(Child);
+struct Recorder {
+    child: Child,
+    stop_requested: bool,
+}
 impl Drop for Recorder {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 fn interrupt(child: &Arc<Mutex<Recorder>>) {
     if let Ok(mut guard) = child.lock()
-        && guard.0.try_wait().ok().flatten().is_none()
+        && guard.child.try_wait().ok().flatten().is_none()
     {
         // SAFETY: this child is owned and has not been reaped while the lock is held.
+        guard.stop_requested = true;
         unsafe {
-            libc::kill(guard.0.id() as i32, libc::SIGINT);
+            libc::kill(guard.child.id() as i32, libc::SIGINT);
         }
     }
 }
@@ -63,13 +67,27 @@ pub fn record() -> Result<()> {
 }
 fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
     let mut native = audio::recording_command(cfg)
-        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .context("Cannot start PipeWire recorder")?;
     let stdout = native.stdout.take().context("No recorder output")?;
-    let native = Arc::new(Mutex::new(Recorder(native)));
+    let native = Arc::new(Mutex::new(Recorder {
+        child: native,
+        stop_requested: false,
+    }));
+    // A stalled source may stop delivering samples; bound wall time as well.
+    let (timer_cancel, timer_done) = mpsc::channel::<()>();
+    let deadline_child = native.clone();
+    let maximum = cfg.max_record_seconds;
+    thread::spawn(move || {
+        if matches!(
+            timer_done.recv_timeout(std::time::Duration::from_secs(u64::from(maximum))),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ) {
+            interrupt(&deadline_child);
+        }
+    });
     let stop = native.clone();
     // Closing the private stdin pipe is the release event; it cannot be lost in a startup race.
     thread::spawn(move || {
@@ -79,7 +97,7 @@ fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
     });
     desktop::notify(
         "Balb · recording",
-        "Speak while holding Meta+Space. Release to finish.",
+        "Speak while holding your shortcut. Release to finish.",
         false,
     );
     store::log("recording started");
@@ -112,12 +130,14 @@ fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
     let (seconds, count) = reader
         .join()
         .map_err(|_| anyhow::anyhow!("Audio worker panicked"))??;
-    let status = native
+    drop(timer_cancel);
+    let mut guard = native
         .lock()
-        .map_err(|_| anyhow::anyhow!("Recorder lock failed"))?
-        .0
-        .wait()?;
-    if !status.success() && status.code().is_some_and(|c| c != 0) {
+        .map_err(|_| anyhow::anyhow!("Recorder lock failed"))?;
+    let status = guard.child.wait()?;
+    let stopped = guard.stop_requested;
+    drop(guard);
+    if !status.success() && !stopped {
         bail!("PipeWire recording failed; check microphone availability");
     }
     if let Some(error) = failed {

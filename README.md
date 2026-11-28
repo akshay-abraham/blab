@@ -2,7 +2,7 @@
 
 # Balb
 
-### Hold Meta+Space. Balb your bullshit. Ctrl+V.
+### Hold Meta+Space. Yap your bullshit. Ctrl+V.
 
 **Linux first. Rust powered. Performance obsessed.**
 
@@ -33,7 +33,7 @@ cargo install --path . --locked
 balb setup
 ```
 
-Cargo warns about missing runtime tools. Setup checks your desktop and microphone, installs the per-user service/icon, and lets you add your key or key pool. Choose **Start / restart Balb**, then confirm KDE's shortcut prompt if shown. No root privileges are needed for the app itself.
+Cargo warns about missing runtime tools. Setup checks your desktop and microphone, installs the per-user service/icon, and lets you add your API keys. Choose **Start / restart Balb**, then confirm KDE's shortcut prompt if shown. No root privileges are needed for the app itself.
 
 This is a local-source Cargo install. A crates.io release has not been published.
 
@@ -41,7 +41,7 @@ This is a local-source Cargo install. A crates.io release has not been published
 
 - **Rust core.** A sleeping, event-driven listener. Recording and networking run in a worker that exits when finished.
 - **Long-rant friendly.** Bounded audio chunks upload while you speak. Word timestamps join the text; pauses help shape paragraphs.
-- **API pool.** Random available key per request, failover, per-key cooldowns, masked health checks.
+- **Bring your API key.** Add a key, check its health, and get back to talking.
 - **Ratatui setup.** Configure keys, microphone, shortcut, limits, and recovery in your terminal. It runs only when you open it.
 - **Recoverable.** Incremental audio/results stay on disk if a request fails. Successful recordings shed their audio.
 - **Housekeeping.** Private files, rotating diagnostics, automatic old-session cleanup. Keys and transcript text stay out of logs.
@@ -51,7 +51,7 @@ Groq handles transcription remotely: internet, provider limits, and API charges 
 ## Useful commands
 
 ```sh
-balb setup       # Key pool, settings, health, recovery
+balb setup       # API keys, settings, health, recovery
 balb doctor      # System dependency checks
 balb status      # Idle, recording, or processing
 balb copy        # Copy your latest transcript again
@@ -64,3 +64,5 @@ Details, storage paths, limits, and recovery: [the guide](docs/GUIDE.md).
 Balb is **AI-assisted and vibe coded with OpenAI Codex**, with human direction. Early project, real tests, GPLv3, no pretend security audit. Read the code, break it constructively, and send improvements.
 
 [Contributing](CONTRIBUTING.md) · [Security & privacy](SECURITY.md) · [Changelog](CHANGELOG.md) · [GPLv3 license](LICENSE)
+
+Future desktop, Linux, and model support: [the checklist](docs/ROADMAP.md).

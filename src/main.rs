@@ -22,7 +22,7 @@ fn main() {
 fn run() -> anyhow::Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str).unwrap_or("help") {
-        "daemon" => desktop::daemon(),
+        "daemon" | "server" => desktop::daemon(),
         "worker" => worker::record(),
         "start" | "stop" | "status" => {
             println!("{}", desktop::control(&args[0])?);
@@ -52,7 +52,7 @@ fn run() -> anyhow::Result<()> {
         }
         "help" | "--help" | "-h" => {
             println!(
-                "Balb · Hold to speak. Release to copy.\n\n  balb setup          Terminal setup, key pool, health checks, recovery\n  balb doctor         Check this desktop's prerequisites\n  balb daemon         Listen for the configured hold shortcut\n  balb status         Show idle / recording / processing\n  balb start          Start recording through the running listener\n  balb stop           Stop recording and finish transcription\n  balb keys           Check each key (never prints full keys)\n  balb retry DIR      Resume a saved recording\n  balb copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. No automatic typing.\nConfig: ~/.config/balb/  Data/logs: ~/.local/state/balb/\nLicense: GPL-3.0-only"
+                "Balb · Hold to speak. Release to copy.\n\n  balb setup          Terminal setup, API keys, health checks, recovery\n  balb doctor         Check this desktop's prerequisites\n  balb daemon         Listen for the configured hold shortcut\n  balb status         Show idle / recording / processing\n  balb start          Start recording through the running listener\n  balb stop           Stop recording and finish transcription\n  balb keys           Check each key (never prints full keys)\n  balb retry DIR      Resume a saved recording\n  balb copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. No automatic typing.\nConfig: ~/.config/balb/  Data/logs: ~/.local/state/balb/\nLicense: GPL-3.0-only"
             );
             Ok(())
         }

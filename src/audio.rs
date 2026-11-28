@@ -148,6 +148,8 @@ fn emit(
 
 pub fn recording_command(cfg: &Config) -> std::process::Command {
     let mut cmd = std::process::Command::new("pw-record");
+    // pw-cat monitors stdin for hangup. /dev/null would terminate capture immediately.
+    cmd.stdin(std::process::Stdio::piped());
     cmd.args([
         "--raw",
         "--rate",

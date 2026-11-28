@@ -83,7 +83,7 @@ impl App {
     fn rows(&self) -> Vec<String> {
         match self.page {
             Page::Home => vec![
-                "API pool                  Add / remove / import / health".into(),
+                "API keys                  Add / remove / import / health".into(),
                 "Settings                  Shortcut / microphone / limits".into(),
                 "Recordings                Recover pending audio / copy text".into(),
                 "Check setup               Desktop and microphone checks".into(),
@@ -181,7 +181,7 @@ impl App {
                 }
                 let mut keys = cfg.keys()?;
                 if index >= keys.len() {
-                    bail!("Pool changed; choose the key again");
+                    bail!("Keys changed; choose the key again");
                 }
                 keys.remove(index);
                 write_keys(&cfg, &keys)?;
@@ -193,6 +193,7 @@ impl App {
                     bail!("Shortcut cannot be empty");
                 }
                 cfg.shortcut = value;
+                cfg.setup_complete = true;
             }
             Field::Microphone => cfg.microphone = (!value.is_empty()).then_some(value),
             Field::Chunk => {
@@ -253,6 +254,15 @@ fn tui(cfg: Config) -> Result<()> {
         sessions: vec![],
         busy: false,
     };
+    if !app.cfg.setup_complete {
+        app.input(
+            Field::Shortcut,
+            "Choose your HOLD shortcut (Super+space = Meta+Space)",
+            app.cfg.shortcut.clone(),
+            false,
+        );
+        app.status = "First run: choose the shortcut you want to hold while speaking.".into();
+    }
     if initial_issue {
         app.status =
             "Some prerequisites need attention. Open Check setup before starting Balb.".into();
@@ -296,6 +306,13 @@ fn tui(cfg: Config) -> Result<()> {
         }
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             break;
+        }
+        let size = terminal.size()?;
+        if size.width < 80 || size.height < 24 {
+            if key.code == KeyCode::Char('q') {
+                break;
+            }
+            continue;
         }
         if let Some(mut input) = app.input.take() {
             match key.code {
@@ -427,7 +444,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
             ),
             KeyCode::Char('i') => app.input(
                 Field::Import,
-                "Import env file — replaces the pool; source kept",
+                "Import env file — replaces the saved keys; source kept",
                 String::new(),
                 false,
             ),
@@ -526,6 +543,11 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
 }
 fn draw(terminal: &mut DefaultTerminal, app: &App) -> Result<()> {
     terminal.draw(|frame| {
+        let area=frame.area();
+        if area.width<80||area.height<24 {
+            let text=format!("\nBalb needs a little elbow room.\n\nResize your terminal to at least 80 columns × 24 rows.\nCurrent size: {} × {}\n\nSetup resumes automatically. q or Ctrl+C exits.",area.width,area.height);
+            frame.render_widget(Paragraph::new(text).centered().wrap(Wrap{trim:false}).block(Block::default().borders(Borders::ALL).title("Resize terminal")),area);return;
+        }
         let areas = Layout::vertical([
             Constraint::Length(4),
             Constraint::Min(4),
@@ -598,7 +620,7 @@ fn draw(terminal: &mut DefaultTerminal, app: &App) -> Result<()> {
         frame.render_widget(header, heading[1]);
         let title = match app.page {
             Page::Home => "Setup",
-            Page::Pool => "API pool · a add · i import · d remove · h health · r reset cooldowns",
+            Page::Pool => "API keys · a add · i import · d remove · h health · r reset cooldowns",
             Page::Settings => "Settings · Enter to edit",
             Page::Recovery => "Recordings · Enter to retry or copy",
             Page::Report => "Results",
@@ -726,6 +748,9 @@ fn save(cfg: &Config) -> Result<()> {
     )
 }
 pub fn import_keys(path: &Path, cfg: &Config) -> Result<usize> {
+    if fs::metadata(path)?.len() > 1024 * 1024 {
+        bail!("Key import file exceeds 1 MiB; choose a small env file");
+    }
     let content = fs::read_to_string(path).context("Cannot read key import file")?;
     let mut keys = config::parse_keys(&content);
     // The supplied Desktop/.env labels a Groq-format key GROK_API_KEY.
@@ -750,14 +775,17 @@ pub fn import_keys(path: &Path, cfg: &Config) -> Result<usize> {
     Ok(values.len())
 }
 fn write_keys(cfg: &Config, values: &[String]) -> Result<()> {
-    if values
-        .iter()
-        .any(|v| !v.starts_with("gsk_") || v.contains(['\n', '\r', '\'', '"']))
-    {
+    if values.iter().any(|v| {
+        !v.starts_with("gsk_")
+            || !(20..=512).contains(&v.len())
+            || !v
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    }) {
         bail!("Use Groq API keys beginning with gsk_");
     }
     if values.is_empty() {
-        bail!("Keep at least one key in the pool");
+        bail!("Keep at least one saved key");
     }
     store::private_dir(cfg.key_file.parent().context("key_file has no parent")?)?;
     let text = values

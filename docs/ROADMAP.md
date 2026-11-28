@@ -1,0 +1,84 @@
+# Linux support and provider checklist
+
+Checked items have been verified on the current Fedora KDE Wayland system. Unchecked items need implementation or validation. Supporting one distribution does not certify every desktop or window manager on it.
+
+## Wayland
+
+- [x] Global Shortcuts portal with press/release events.
+- [x] Clipboard delivery through wl-clipboard.
+- [ ] Validate additional portal backends and compositor restarts.
+- [ ] Document a hold-shortcut integration for compositors without the portal.
+
+## X11
+
+- [ ] Native global press/release shortcut adapter.
+- [ ] Clipboard adapter and correct ownership lifetime.
+- [ ] Test keyboard layouts, lock keys, autorepeat, and modifier-release order.
+
+## KDE Plasma
+
+- [x] Wayland desktop and portal prerequisite checks.
+- [x] Native desktop notifications and app icon.
+- [x] Screen-lock stop hook.
+- [ ] End-to-end physical hold/release test after shortcut approval.
+- [ ] Test X11 sessions separately.
+
+## GNOME / Fedora Workstation
+
+- [ ] Validate shortcut portal support and first-run permission flow.
+- [ ] Validate notifications, clipboard, lock, suspend, and logout.
+- [ ] Document any version-specific shortcut limitations.
+
+## COSMIC
+
+- [ ] Validate portal support and hold/release events.
+- [ ] Validate clipboard, notifications, lock, and session startup.
+
+## Other desktops and window managers
+
+- [ ] XFCE, Cinnamon, MATE, LXQt, and Budgie.
+- [ ] Sway, Hyprland, Niri, and other Wayland compositors.
+- [ ] i3, bspwm, Openbox, and other X11 window managers.
+- [ ] Detect capabilities during setup/startup and save the selected adapters.
+- [ ] Provide clear unsupported-capability messages instead of silent failures.
+
+## Audio, notifications, clipboard, and startup
+
+- [x] Native PipeWire recording with bounded chunks and recovery journal.
+- [x] Private Unix-socket server/client control; no HTTP server.
+- [x] Desktop notifications through libnotify.
+- [x] Per-user systemd service installation.
+- [ ] Socket activation and idle shutdown with an explicit desktop hold-shortcut strategy; no automatic startup of the recording/API worker.
+- [ ] PulseAudio and ALSA adapters where PipeWire is unavailable.
+- [ ] Notification fallback when no desktop notification service exists.
+- [ ] XDG autostart and non-systemd session integration.
+- [ ] Test suspend/resume, device unplug/reconnect, and default-microphone changes.
+
+## Distributions and packaging
+
+- [x] Local-source Cargo installation with runtime-tool warnings.
+- [x] First-run dependency checks and Fedora KDE package list.
+- [ ] Arch and derivatives, Debian/Ubuntu, openSUSE, and additional distributions.
+- [ ] musl/Alpine, ARM64, and other supported Rust Linux targets.
+- [ ] Published Cargo release and reproducible release artifacts.
+- [ ] Distribution-specific package recipes and dependency names.
+
+## Models and providers
+
+- [x] Groq Whisper Large V3 Turbo and Large V3 configuration.
+- [x] Add/import/remove API keys, masked health checks, automatic fallback.
+- [x] Keep key scheduling and retries internal; setup exposes only adding, removing, and checking API keys.
+- [ ] Provider adapter interface with consistent errors, limits, and retries.
+- [ ] Ollama / self-hosted backends: verify audio-transcription capabilities before selecting an implementation.
+- [ ] Self-hosted Whisper-compatible transcription endpoint.
+- [ ] OpenAI API key with Whisper transcription.
+- [ ] Provider-specific model selection and health checks in setup.
+
+## Quality and performance
+
+- [x] Bounded capture buffers; worker exits after processing.
+- [x] Atomic recovery files and owner-only private storage.
+- [x] First-run hold-shortcut selection and minimum terminal-size handling.
+- [ ] Publish reproducible idle RSS/PSS, CPU, and end-to-end latency measurements.
+- [ ] Fault-injection tests for provider throttling, disk full, clipboard failure, and crashes.
+- [ ] Independent security and privacy review.

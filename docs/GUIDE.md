@@ -14,7 +14,7 @@ Balb is **AI-assisted and vibe coded with OpenAI Codex**, with direction and rev
 - Starts a separate worker for recording and transcription; it exits after finishing.
 - Captures 16 kHz mono PCM through the native PipeWire recorder.
 - Transcribes bounded chunks while you speak, with a one-second context overlap and word timestamps to merge boundaries.
-- Chooses a random available API key for each request. Failed keys have independent cooldowns; authentication failures disable that key until you reset the pool.
+- Supports adding API keys and checking their health; retry and fallback details are handled automatically.
 - Saves audio and chunk results incrementally, so failed sessions can resume without redoing successful chunks.
 - Adds paragraph breaks from pauses and sentence boundaries without an extra LLM request or rewriting your speech.
 - Provides a **Ratatui + Crossterm** setup interface for credentials, health checks, microphone selection, limits, and recovery.
@@ -41,11 +41,11 @@ Installation writes the release binary, desktop launcher, icon, and user service
 systemctl --user disable --now balb.service
 ```
 
-## API pool
+## API keys
 
-Open `balb setup` → **API pool**. `a` adds a key with hidden input, `i` imports an env file, `d` removes the selected key after confirmation, `h` checks each key, and `r` resets saved cooldown/rejection state.
+Open `balb setup` → **API keys**. `a` adds a key with hidden input, `i` imports an env file, `d` removes the selected key after confirmation, `h` checks each key, and `r` resets saved cooldown/rejection state.
 
-Accepted env names are `GROQ_API_KEY` and numbered names such as `GROQ_API_KEY_1`. An import replaces Balb's private pool and leaves the source file alone. Full credentials never appear in the UI or command arguments. Health checks validate credentials and model visibility; they do not prove available transcription quota. The normal transcription path detects API errors and updates cooldown state.
+Accepted env names are `GROQ_API_KEY` and numbered names such as `GROQ_API_KEY_1`. An import replaces Balb's key list and leaves the source file alone. Full credentials never appear in the UI or command arguments. Health checks validate credentials and model visibility; they do not prove available transcription quota. The normal transcription path detects API errors and updates cooldown state.
 
 For noninteractive import:
 

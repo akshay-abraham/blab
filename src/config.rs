@@ -10,6 +10,7 @@ use std::{
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub setup_complete: bool,
     pub shortcut: String,
     pub model: String,
     pub language: String,
@@ -23,6 +24,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            setup_complete: false,
             shortcut: "Super+space".into(),
             model: "whisper-large-v3-turbo".into(),
             language: String::new(),
@@ -58,7 +60,8 @@ impl Config {
         Ok(cfg)
     }
     pub fn keys(&self) -> Result<Vec<String>> {
-        let mut entries: Vec<(String, String)> = std::env::vars()
+        let mut entries: Vec<(String, String)> = std::env::vars_os()
+            .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
             .filter(|(k, v)| is_key_name(k) && !v.trim().is_empty())
             .collect();
         if self.key_file.exists() {

@@ -26,10 +26,17 @@ pub struct Piece {
 struct Response {
     #[serde(default)]
     text: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_vec")]
     words: Vec<Word>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_vec")]
     segments: Vec<Segment>,
+}
+fn null_vec<'de, D, T>(deserializer: D) -> std::result::Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }
 #[derive(Debug, Deserialize)]
 struct Word {
@@ -156,7 +163,7 @@ impl Pool {
                     .map(|s| s.until)
                     .min()
                 else {
-                    bail!("No usable Groq keys; open balb setup to check the pool");
+                    bail!("No usable Groq keys; open balb setup to check your API keys");
                 };
                 let wait = until.saturating_sub(store::now());
                 if wait > 120 {
@@ -394,6 +401,41 @@ pub fn save_result(path: &Path, chunk: &Chunk, pieces: &[Piece]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn provider_null_timing_lists_are_valid_optional_metadata() {
+        let response: Response = serde_json::from_str(
+            r#"{"text":"hello","words":[{"word":"hello","start":0,"end":1}],"segments":null}"#,
+        )
+        .unwrap();
+        assert_eq!(render(&extract(response, &chunk()).unwrap()), "hello");
+    }
+    #[test]
+    #[ignore = "requires a real Groq key and BALB_TEST_AUDIO pointing to whisper.cpp's public jfk.wav sample"]
+    fn live_groq_transcribes_public_sample() {
+        let audio = std::path::PathBuf::from(
+            std::env::var_os("BALB_TEST_AUDIO").expect("set BALB_TEST_AUDIO"),
+        );
+        let cfg = Config::load().unwrap();
+        let mut pool = Pool::new(&cfg).unwrap();
+        let c = Chunk {
+            index: 0,
+            file: audio.file_name().unwrap().to_string_lossy().into_owned(),
+            start_seconds: 0.0,
+            trim_seconds: 0.0,
+            duration_seconds: 12.0,
+            silent: false,
+        };
+        let pieces = pool.transcribe(audio.parent().unwrap(), &c, &cfg).unwrap();
+        let text = render(&pieces).to_lowercase();
+        assert!(
+            text.contains("country") && text.contains("americans"),
+            "public sample transcription did not match expected speech"
+        );
+        assert!(
+            pieces.len() > 5,
+            "Whisper word timestamps were not returned"
+        );
+    }
     fn chunk() -> Chunk {
         Chunk {
             index: 0,
