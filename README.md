@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/balb.svg" width="112" height="112" alt="Balb logo"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/akshay-abraham/balb/main/assets/balb.svg" width="112" height="112" alt="Balb logo"></p>
 
 # Balb
 
