@@ -30,7 +30,7 @@ fn run() -> anyhow::Result<()> {
             Ok(())
         }
         "setup" => setup::run(&args[1..], true),
-        "dashboard" | "tui" => setup::run(&args[1..], false),
+        "dashboard" | "tui" => setup::run(args.get(1..).unwrap_or_default(), false),
         "keys" => {
             let cfg = config::Config::load()?;
             for status in groq::Pool::new(&cfg)?.health(&cfg.model) {
