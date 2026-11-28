@@ -25,7 +25,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             setup_complete: false,
-            shortcut: "Super+space".into(),
+            shortcut: "Meta+Space".into(),
             model: "whisper-large-v3-turbo".into(),
             language: String::new(),
             chunk_seconds: 25,
@@ -57,6 +57,7 @@ impl Config {
         if !["whisper-large-v3", "whisper-large-v3-turbo"].contains(&cfg.model.as_str()) {
             bail!("Unsupported Whisper model");
         }
+        portal_trigger(&cfg.shortcut)?;
         Ok(cfg)
     }
     pub fn keys(&self) -> Result<Vec<String>> {
@@ -81,6 +82,43 @@ impl Config {
         }
         Ok(keys)
     }
+}
+/// Normalize friendly terminal input to the XDG shortcut specification, once at registration.
+pub fn portal_trigger(shortcut: &str) -> Result<String> {
+    let mut parts: Vec<_> = shortcut.split('+').map(str::trim).collect();
+    let key = parts.pop().context("Choose a shortcut key")?;
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        bail!("Use a key name such as Space, F8, Return, or a letter");
+    }
+    let mut result = Vec::new();
+    for modifier in parts {
+        let normalized = match modifier.to_ascii_lowercase().as_str() {
+            "meta" | "super" | "logo" | "mod4" => "LOGO",
+            "ctrl" | "control" | "control_l" | "control_r" => "CTRL",
+            "alt" | "alt_l" | "alt_r" => "ALT",
+            "shift" | "shift_l" | "shift_r" => "SHIFT",
+            "num" => "NUM",
+            _ => bail!("Use Meta, Ctrl, Alt, or Shift as shortcut modifiers"),
+        };
+        if !result.contains(&normalized.to_string()) {
+            result.push(normalized.to_string());
+        }
+    }
+    let key = match key.to_ascii_lowercase().as_str() {
+        "space" => "space".into(),
+        "enter" | "return" => "Return".into(),
+        "esc" | "escape" => "Escape".into(),
+        "tab" => "Tab".into(),
+        _ if key.len() == 1 => key.to_ascii_lowercase(),
+        _ if key.to_ascii_lowercase().starts_with('f')
+            && key[1..].bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            key.to_ascii_uppercase()
+        }
+        _ => key.into(),
+    };
+    result.push(key);
+    Ok(result.join("+"))
 }
 fn is_key_name(s: &str) -> bool {
     s == "GROQ_API_KEY"
@@ -124,6 +162,15 @@ pub fn runtime_dir() -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shortcut_aliases_follow_xdg_syntax() {
+        assert_eq!(portal_trigger("Meta+Space").unwrap(), "LOGO+space");
+        assert_eq!(portal_trigger("Super+space").unwrap(), "LOGO+space");
+        assert_eq!(portal_trigger("Ctrl+Alt+K").unwrap(), "CTRL+ALT+k");
+        assert_eq!(portal_trigger("F8").unwrap(), "F8");
+        assert!(portal_trigger("Wrong+Space").is_err());
+        assert!(portal_trigger("Meta+\n").is_err());
+    }
     #[test]
     fn key_pool_is_explicit_and_does_not_confuse_grok() {
         let keys = parse_keys(

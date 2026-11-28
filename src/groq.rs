@@ -235,7 +235,7 @@ impl Pool {
                     ));
                     if tries == 0 {
                         crate::desktop::notify(
-                            "Balb · waiting for Groq",
+                            "Balb · tiny pit stop",
                             "Audio is safe. Retrying after a temporary API limit or service error.",
                             false,
                         );

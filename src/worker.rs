@@ -57,8 +57,8 @@ pub fn record() -> Result<()> {
             );
             store::log("recording incomplete; audio and partial transcript retained");
             desktop::notify(
-                "Balb · recording saved for recovery",
-                "An audio or API error interrupted transcription. Run balb setup → Recover recordings.",
+                "Balb · that hit a snag",
+                "Completed chunks are kept. Open balb setup → Recordings to recover what was saved.",
                 true,
             );
             Err(error)
@@ -159,7 +159,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
     if seconds < 0.15 || count == 0 {
         store::state(path, "empty", seconds, count)?;
         desktop::notify(
-            "Balb · too short",
+            "Balb · blink and you missed it",
             "Hold the shortcut while speaking. The clipboard was kept.",
             false,
         );
@@ -202,11 +202,7 @@ fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
     if text.trim().is_empty() {
         store::state(path, "silent", seconds, count)?;
         audio::remove_audio(path)?;
-        desktop::notify(
-            "Balb · no speech detected",
-            "The clipboard was kept.",
-            false,
-        );
+        desktop::notify("Balb · nothing to paste", "The clipboard was kept.", false);
         return Ok(());
     }
     store::atomic(&path.join("transcript.txt"), text.as_bytes())?;
@@ -221,7 +217,7 @@ fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
     ));
     desktop::notify(
         "Balb · your yapping is ready",
-        "Copied to clipboard. Ctrl+V wherever you like.",
+        "On your clipboard. Ctrl+V and let it rip.",
         false,
     );
     Ok(())

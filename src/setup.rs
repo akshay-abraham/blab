@@ -194,6 +194,7 @@ impl App {
                     bail!("Shortcut cannot be empty");
                 }
                 cfg.shortcut = value;
+                config::portal_trigger(&cfg.shortcut)?;
                 cfg.setup_complete = true;
             }
             Field::Microphone => cfg.microphone = (!value.is_empty()).then_some(value),
@@ -259,7 +260,7 @@ fn tui(cfg: Config) -> Result<()> {
     if !app.cfg.setup_complete {
         app.input(
             Field::Shortcut,
-            "Choose your HOLD shortcut (Super+space = Meta+Space)",
+            "Choose your HOLD shortcut (for example Meta+Space)",
             app.cfg.shortcut.clone(),
             false,
         );
@@ -487,7 +488,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
             let (field, label, value) = match app.selected {
                 0 => (
                     Field::Shortcut,
-                    "Hold shortcut (Super+space = Meta+Space)",
+                    "Hold shortcut (for example Meta+Space)",
                     c.shortcut.clone(),
                 ),
                 1 => (

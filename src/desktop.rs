@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
 use futures_util::StreamExt;
 use std::{
+    hash::{Hash, Hasher},
     io::{Read, Write},
     os::unix::{fs::PermissionsExt, net::UnixStream},
     process::Stdio,
@@ -173,9 +174,13 @@ async fn run(cfg: Config) -> Result<()> {
     let mut pressed = portal.receive_activated().await?;
     let mut released = portal.receive_deactivated().await?;
     let mut closed = session.receive_closed().await?;
+    let trigger = crate::config::portal_trigger(&cfg.shortcut)?;
+    let mut hash = std::hash::DefaultHasher::new();
+    trigger.hash(&mut hash);
+    let shortcut_id = format!("dictate_{:x}", hash.finish());
     let shortcuts = [
-        NewShortcut::new("dictate", "Hold to record · release to copy")
-            .preferred_trigger(cfg.shortcut.as_str()),
+        NewShortcut::new(&shortcut_id, "Hold to record · release to copy")
+            .preferred_trigger(trigger.as_str()),
     ];
     let response = portal
         .bind_shortcuts(&session, &shortcuts, None, Default::default())
@@ -188,7 +193,7 @@ async fn run(cfg: Config) -> Result<()> {
     store::log(&format!("listener ready; binding {binding}"));
     println!("Balb ready: hold {binding}. Release to transcribe and copy.");
     notify(
-        "Balb · ready",
+        "Balb · all ears",
         &format!("Hold {binding} to speak. Release to copy the transcript."),
         false,
     );
@@ -208,13 +213,13 @@ async fn run(cfg: Config) -> Result<()> {
         tokio::select! {
             event=pressed.next()=>{
                 let Some(event)=event else {break;};
-                if event.session_handle().as_str()!=session_path || event.shortcut_id()!="dictate" || held {continue;}
+                if event.session_handle().as_str()!=session_path || event.shortcut_id()!=shortcut_id || held {continue;}
                 held=true;
-                if start(&mut active)?=="busy" {notify("Balb · finishing previous recording","Wait for the ready notification before recording again.",false);}
+                if start(&mut active)?=="busy" {notify("Balb · one thought at a time","Finishing your last take. Watch for the ready notification.",false);}
             }
             event=released.next()=>{
                 let Some(event)=event else {break;};
-                if event.session_handle().as_str()==session_path && event.shortcut_id()=="dictate" {
+                if event.session_handle().as_str()==session_path && event.shortcut_id()==shortcut_id {
                     held=false;stop(&mut active);
                 }
             }
