@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2: 2026-11-28
+
+- Retain successful and failed audio for at least 15 days; storage pressure cannot evict protected sessions.
+- Preserve original recording timestamps across retries and recover saved tails even at the storage limit.
+- Reassuring failure notifications point to saved audio and `blab retry`; avoid claiming audio exists when nothing reached disk.
+- Add a dedicated retry TUI with Retry transcription, Copy transcript, and Open audio folder actions.
+- Replace the Python terminal test with a native Rust PTY integration test; remove Python from CI commands.
+- Document the Rust design, recovery safety net, and a sourced OpenWhispr architecture comparison.
+
 ## 0.1.1: 2026-11-28
 
 - Open the control center with `blab`; run guided onboarding with `blab setup`.

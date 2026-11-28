@@ -9,8 +9,8 @@ Every push to `main` and every pull request runs formatting, Clippy, synthetic/m
 3. Push a matching version tag:
 
 ```sh
-git tag -a v0.1.1 -m 'Blab 0.1.1'
-git push origin v0.1.1
+git tag -a v0.1.2 -m 'Blab 0.1.2'
+git push origin v0.1.2
 ```
 
 The tag workflow reruns checks, verifies the tag matches Cargo and belongs to `main`, builds on Ubuntu 24.04, and creates a GitHub release containing the Linux x86_64 binary, license, README, and SHA-256 checksums. The binary requires glibc 2.39 or newer; Cargo installation remains the recommended portable route. A successful build does not certify additional desktops or distributions.

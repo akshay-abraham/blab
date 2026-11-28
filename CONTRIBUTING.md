@@ -17,7 +17,7 @@ Blab is an early, AI-assisted project. Small, reviewable changes with clear evid
 
 By contributing, you agree to license your contribution under GPL-3.0-only. Do not submit code or artwork you cannot license that way. Be respectful and constructive toward other contributors.
 
-Before sending a patch, run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`. Run `cargo build --locked` and `python3 scripts/check-tui.py target/debug/blab` to check the real terminal UI. This uses isolated fake credentials and never records audio or calls an API. Keep `Cargo.lock` committed. Tests should exercise meaningful behavior and use synthetic audio or mock HTTP responses; they must not require real credentials or record a developer's microphone without deliberate action.
+Before sending a patch, run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`. `cargo test --locked` also checks the real terminal UI through a native Rust PTY test. This uses isolated fake credentials and never records audio or calls an API. Keep `Cargo.lock` committed. Tests should exercise meaningful behavior and use synthetic audio or mock HTTP responses; they must not require real credentials or record a developer's microphone without deliberate action.
 
 Keep the listener event driven. Desktop-specific behavior belongs in `desktop.rs`, capture in `audio.rs`, API/pool logic in `groq.rs`, storage in `store.rs`, and setup UI in `setup.rs`. Future platform adapters should be selected during setup/startup, rather than repeatedly detected in the recording loop.
 

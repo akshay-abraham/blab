@@ -84,14 +84,22 @@ Blab respects each key's `Retry-After` response, handles temporary server/networ
 
 XDG config/state overrides are supported. Private directories are mode `0700`, private files `0600`. Recordings and transcripts are **not encrypted at rest**; they are readable by your user and privileged local processes. The Wayland clipboard is intentionally shared with the desktop and may be retained by KDE's clipboard history.
 
-Successful sessions delete their audio after clipboard delivery and keep the transcript until cleanup. Interrupted sessions retain pending audio and successful chunk results. Use the control center's **Recordings** page or:
+Audio, transcripts, and completed chunk results stay saved for at least 15 days from the recording's original timestamp, including successful and failed takes. Retrying does not restart that clock. Cleanup runs on app activity; a locked, active session is never deleted. Raising retention extends this period. Previously deleted audio from older releases cannot be recovered.
+
+There is no fixed recording count. The default 256 MiB budget is roughly two hours of 16 kHz mono 16-bit audio after overlap and metadata. The budget stops new capture rather than evicting protected takes; a take already being recorded may exceed it by journal/chunk overhead before stopping. Existing audio can still be recovered at the limit, subject to actual free disk space. Raise the limit in **Settings** if you need more room.
+
+A failure notification explains whether any audio reached disk. If audio was saved, it includes the take's folder and points to the retry screen. Run `blab retry`, choose a take, then **Retry transcription**. **Copy transcript** reuses completed text; **Open audio folder** exposes the saved WAV chunks. Retrying resumes pending chunks instead of paying to transcribe completed work again.
+
+Open the control center's **Recordings** page or:
 
 ```sh
+blab retry
+# Or resume a particular take directly:
 blab retry ~/.local/state/blab/sessions/SESSION_ID
 blab copy
 ```
 
-Defaults: 25-second target chunks (pause search from 23 seconds, hard boundary at 28 seconds), up to 30 minutes per hold, seven-day session retention, a 256 MiB session budget, and up to five approximately 1 MiB log files with seven-day age cleanup. Cleanup runs at startup and before recordings, so Blab does not need an idle cleanup timer. The most recent transcript is kept separately for `blab copy`.
+Defaults: 25-second target chunks (pause search from 23 seconds, hard boundary at 28 seconds), up to 30 minutes per hold, 15-day minimum audio/session retention, a 256 MiB session budget, and up to five approximately 1 MiB log files with seven-day age cleanup. Cleanup runs at listener startup and after recordings, so Blab does not need an idle cleanup timer. The most recent transcript is kept separately for `blab copy`.
 
 ## Performance and limitations
 

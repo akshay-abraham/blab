@@ -38,6 +38,8 @@ Useful commands: `blab version`, `blab doctor`, and `blab status`. Do not includ
 - [ ] Short holds, silence, and a new hold during processing.
 - [ ] Slow/offline network, invalid credentials, and provider throttling.
 - [ ] Recovery after a crash; disk-full and clipboard-failure behavior.
+- [ ] Successful and failed audio remain for at least 15 days; storage pressure does not evict them early.
+- [ ] `blab retry` opens saved takes and offers Retry transcription, Copy transcript, and Open audio folder.
 - [ ] Screen lock, suspend/resume, logout/login, and portal restart.
 - [ ] Microphone changes, Bluetooth/USB disconnects, and default-input changes.
 - [ ] Notifications, terminal layout, log rotation, and session cleanup.
@@ -48,8 +50,6 @@ Useful commands: `blab version`, `blab doctor`, and `blab status`. Do not includ
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-cargo build --locked
-python3 scripts/check-tui.py target/debug/blab
 ```
 
-The normal suite uses synthetic inputs and mock HTTP. The ignored live Groq test requires a real key and consumes API quota; keep it disabled in pull-request CI. For performance reports, separate listener RSS/PSS from worker/helper memory and state recording length and build profile. See [PERFORMANCE.md](PERFORMANCE.md).
+The Rust test suite includes a real PTY check for resizing, hidden input, navigation, normal launch, and the retry screen. It uses isolated fake credentials and synthetic fixtures. Filesystem tests cover retention, storage-pressure protection, and recovery of a saved tail when the budget is full. The normal suite uses synthetic inputs and mock HTTP. The ignored live Groq test requires a real key and consumes API quota; keep it disabled in pull-request CI. For performance reports, separate listener RSS/PSS from worker/helper memory and state recording length and build profile. See [PERFORMANCE.md](PERFORMANCE.md).

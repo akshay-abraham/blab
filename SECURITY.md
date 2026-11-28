@@ -4,7 +4,9 @@ Blab has not had an independent security audit. AI-assisted development is not a
 
 Blab reads the microphone only during an active recording, sends that audio to Groq over verified HTTPS, and intentionally writes completed text to your desktop clipboard. Credentials, recordings, partial results, and transcripts live in private files under your user profile. They are not encrypted by Blab. Your desktop clipboard manager may store copies independently.
 
-Blab does not execute transcript text as commands, type into focused applications, require root, read raw keyboard devices, or grant input-device permissions. Its hold shortcut uses the desktop portal. HTTP redirects are disabled for credential-bearing API requests. API response bodies and full credentials are excluded from diagnostic logs.
+Blab never executes transcript text as commands. It attempts Ctrl+V through an existing, working ydotool helper after clipboard delivery, only when the listener confirms an unlocked screen and released shortcut. That can insert text into the focused application; Blab cannot verify which field receives it. Blab does not require root, read raw keyboard devices, or grant input-device permissions. Its hold shortcut uses the desktop portal. HTTP redirects are disabled for credential-bearing API requests. API response bodies and full credentials are excluded from diagnostic logs.
+
+Recordings and transcripts are retained for at least 15 days, including successful audio. The storage ceiling stops new capture instead of deleting protected takes early. Audio is not encrypted; anyone with access to your user or privileged local processes can read it. Filesystem failure, physical storage loss, and audio that never reached disk remain outside the recovery guarantee.
 
 Report suspected vulnerabilities privately to the project maintainer through the hosting platform's private vulnerability-reporting feature when available. Until a public upstream and private contact are established, do not publish exploit details or private data in public issues. Revoke exposed API keys immediately through Groq.
 
