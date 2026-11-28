@@ -17,7 +17,7 @@ Useful commands: `blab version`, `blab doctor`, and `blab status`. Do not includ
 - [ ] Arrow navigation works; `blab` opens the control center after onboarding.
 - [ ] Missing-tool hints can be copied before exit, or printed when clipboard support is absent.
 - [ ] Press **s** on failed dependency checks to continue onboarding; the checks remain visibly skipped.
-- [ ] Repeat Check setup in one TUI process; an installed portal must remain reachable.
+- [ ] Repeat Check setup several times in the same TUI; an installed portal must not turn into a false missing-package result.
 - [ ] Below 80×24, resize guidance appears and setup recovers after resizing.
 - [ ] API-key input stays hidden and Ctrl+C restores the terminal.
 - [ ] Hold starts capture, release stops it, and the microphone closes afterward.
@@ -55,3 +55,13 @@ cargo test --locked
 ```
 
 The Rust test suite includes a real PTY check for resizing, hidden input, navigation, normal launch, and the retry screen. It uses isolated fake credentials and synthetic fixtures. Filesystem tests cover retention, storage-pressure protection, and recovery of a saved tail when the budget is full. The normal suite uses synthetic inputs and mock HTTP. The ignored live Groq test requires a real key and consumes API quota; keep it disabled in pull-request CI. For performance reports, separate listener RSS/PSS from worker/helper memory and state recording length and build profile. See [PERFORMANCE.md](PERFORMANCE.md).
+
+## Optional desktop regression
+
+Run this explicitly in a desktop session with a working Global Shortcuts portal. It queries the interface three times without creating a shortcut session or recording audio:
+
+```sh
+cargo test --locked repeated_portal_checks_keep_working_in_one_process -- --ignored
+```
+
+The live Groq test remains a separate opt-in check and consumes API quota.

@@ -42,13 +42,13 @@ Checked items are implemented, with validation on the current Fedora KDE Wayland
 - [ ] Detect capabilities during setup/startup and save the selected adapters.
 - [ ] Provide clear unsupported-capability messages instead of silent failures.
 
-## One-time platform setup (planned)
+## Platform setup: current checks and future adapter selection
 
 - [ ] Detect distribution/version, desktop/WM, display protocol, and available capabilities during setup.
-- [ ] Report missing dependencies first and exit setup cleanly before starting the listener.
+- [x] Block listener startup when prerequisite checks fail; offer copy-and-exit for missing-tool commands.
 - [x] Suggest Fedora dnf and Arch pacman commands for missing tools, with copy-and-exit and a review notice. Package suggestions do not certify desktop support.
 - [ ] Add and validate Debian/Ubuntu, openSUSE, and other package suggestions.
-- [ ] Label suggestions: **Suggested install command, review it for your distribution and version.** Do not execute package-manager commands automatically.
+- [x] Label suggestions: **Suggested install command, review it for your distribution and version.** Do not execute package-manager commands automatically.
 - [ ] After checks pass, save the selected audio, shortcut, clipboard, notification, and startup adapters.
 - [ ] Resolve the adapter implementations once; avoid OS/display-server detection branches in each recording or clipboard operation.
 - [ ] If the session configuration changes, request reconfiguration instead of silently using an incompatible cached adapter.
@@ -81,12 +81,20 @@ Checked items are implemented, with validation on the current Fedora KDE Wayland
 - [x] Add/import/remove API keys, masked health checks, automatic fallback.
 - [x] Keep key scheduling and retries internal; setup exposes only adding, removing, and checking API keys.
 - [ ] Provider adapter interface with consistent errors, limits, and retries.
-- [ ] Sarvam Saaras v4: hidden API-key entry, provider selection, native-script Malayalam (`ml-IN`), code-mixed speech, and word timestamps. Not implemented or tested in 0.1.0.
+- [ ] Sarvam Saaras v4: hidden API-key entry, provider selection, native-script Malayalam (`ml-IN`), code-mixed speech, and word timestamps. Not implemented or tested in the current release.
 - [ ] Ollama / self-hosted backends: verify audio-transcription capabilities before selecting an implementation.
 - [ ] Self-hosted Whisper-compatible transcription endpoint.
-- [ ] OpenAI API key with the currently recommended transcription model; review model deprecations before implementation. Not implemented or tested in 0.1.0.
+- [ ] OpenAI API key with the currently recommended transcription model; review model deprecations before implementation. Not implemented or tested in the current release.
 - [ ] Vocabulary hints for names, terminal names, and project-specific terms.
 - [ ] Provider-specific model selection and health checks in setup.
+
+## Retention and recovery
+
+- [x] Keep successful and failed audio for at least 15 days.
+- [x] Preserve original recording age through retries; protect active and unexpired sessions from cleanup.
+- [x] Stop new capture at the storage ceiling instead of evicting protected audio.
+- [x] Dedicated retry TUI and notifications that distinguish saved audio from failed capture.
+- [x] Regression tests for retention boundaries, full-budget tail recovery, and per-key HTTP 429 failover.
 
 ## Quality and performance
 
@@ -95,7 +103,8 @@ Checked items are implemented, with validation on the current Fedora KDE Wayland
 - [x] First-run hold-shortcut selection and minimum terminal-size handling.
 - [x] Document a local idle RSS/PSS and CPU measurement.
 - [ ] Benchmark end-to-end audio startup and release-to-clipboard latency.
-- [ ] Fault-injection tests for provider throttling, disk full, clipboard failure, and crashes.
+- [x] Mock auth rejection and HTTP 429 per-key failover; storage-pressure and saved-tail recovery regressions.
+- [ ] Actual disk exhaustion, clipboard failure/hangs, abrupt termination, and broader crash-window tests.
 - [ ] Independent security and privacy review.
 
-See [SUPPORT.md](SUPPORT.md) for tested systems and [TESTING.md](TESTING.md) to help validate, improve, or polish a combination. Provider references: [Sarvam current STT](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/overview), [OpenAI current transcription guidance](https://developers.openai.com/api/docs/guides/speech-to-text).
+See [STATUS.md](STATUS.md) for the release audit, [SUPPORT.md](SUPPORT.md) for tested systems and [TESTING.md](TESTING.md) to help validate, improve, or polish a combination. Provider references: [Sarvam current STT](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/overview), [OpenAI current transcription guidance](https://developers.openai.com/api/docs/guides/speech-to-text).
