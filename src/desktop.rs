@@ -40,7 +40,7 @@ pub fn install() -> Result<()> {
         include_bytes!("../assets/balb.svg"),
     )?;
     let desktop = format!(
-        "[Desktop Entry]\nType=Application\nName=Balb\nComment=Hold to speak. Release to copy.\nExec=\"{}\" setup\nIcon=io.github.balb.Dictation\nTerminal=true\nCategories=Utility;Audio;\nStartupNotify=false\n",
+        "[Desktop Entry]\nType=Application\nName=Balb\nComment=Hold to speak. Release to copy.\nExec=\"{}\" setup\nIcon=io.github.balb.Dictation\nTerminal=true\nCategories=AudioVideo;Audio;\nStartupNotify=false\n",
         quoted.replace('$', "\\$").replace('`', "\\`")
     );
     store::atomic(
