@@ -272,7 +272,13 @@ fn tui(cfg: Config) -> Result<()> {
     }
     let (tx, rx) = mpsc::channel();
     let mut redraw = true;
+    let mut last_size = terminal.size()?;
     loop {
+        let size = terminal.size()?;
+        if size != last_size {
+            last_size = size;
+            redraw = true;
+        }
         while let Ok(task) = rx.try_recv() {
             redraw = true;
             match task {

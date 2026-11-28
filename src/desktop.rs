@@ -118,7 +118,8 @@ fn start(active: &mut Option<Active>) -> Result<&'static str> {
     if active.is_some() {
         return Ok("busy");
     }
-    let mut child = Command::new(std::env::current_exe()?)
+    // Linux keeps this inode available even if Cargo replaces the installed binary.
+    let mut child = Command::new("/proc/self/exe")
         .arg("worker")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

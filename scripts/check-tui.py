@@ -22,7 +22,7 @@ def main():
         root = Path(temporary)
         config = root / "config/balb"
         config.mkdir(parents=True)
-        (config / "keys.env").write_text("GROQ_API_KEY=gsk_FAKE_CONFIG_KEY_NEVER_SENT_TO_NETWORK\n")
+        (config / "keys.env").write_text("GROQ_API_KEY=not-a-real-key\n")
         (config / "config.toml").write_text(f'key_file = "{config / "keys.env"}"\n')
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 15, 60, 0, 0))
@@ -69,7 +69,7 @@ def main():
             wait_for("APIkeys\u00b7aadd")
             os.write(master, b"a")
             wait_for("AddGroqAPIkey(hidden)")
-            fake_secret = b"gsk_HIDDEN_INPUT_REGRESSION_123456789"
+            fake_secret = b"DO_NOT_ECHO_THIS_TEST_INPUT"
             os.write(master, fake_secret)
             read_for(0.2)
             assert fake_secret.decode() not in screen(), "Secret input was echoed"

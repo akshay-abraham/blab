@@ -5,6 +5,9 @@ edition = "2024"
 rust-version = "1.89"
 description = "Hold to speak. Release to copy. A small Groq dictation tool for KDE Wayland."
 license = "GPL-3.0-only"
+readme = "README.md"
+keywords = ["dictation", "whisper", "wayland", "linux", "speech-to-text"]
+categories = ["command-line-utilities", "multimedia::audio"]
 
 [dependencies]
 anyhow = "1"

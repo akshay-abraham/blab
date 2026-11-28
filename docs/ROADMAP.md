@@ -1,6 +1,6 @@
 # Linux support and provider checklist
 
-Checked items have been verified on the current Fedora KDE Wayland system. Unchecked items need implementation or validation. Supporting one distribution does not certify every desktop or window manager on it.
+Checked items are implemented, with validation on the current Fedora KDE Wayland system. Unchecked items need implementation or validation. Supporting one distribution does not certify every desktop or window manager on it.
 
 ## Wayland
 
@@ -20,7 +20,7 @@ Checked items have been verified on the current Fedora KDE Wayland system. Unche
 - [x] Wayland desktop and portal prerequisite checks.
 - [x] Native desktop notifications and app icon.
 - [x] Screen-lock stop hook.
-- [ ] End-to-end physical hold/release test after shortcut approval.
+- [x] End-to-end physical hold/release test after shortcut approval (user-confirmed).
 - [ ] Test X11 sessions separately.
 
 ## GNOME / Fedora Workstation
@@ -79,6 +79,7 @@ Checked items have been verified on the current Fedora KDE Wayland system. Unche
 - [x] Bounded capture buffers; worker exits after processing.
 - [x] Atomic recovery files and owner-only private storage.
 - [x] First-run hold-shortcut selection and minimum terminal-size handling.
-- [ ] Publish reproducible idle RSS/PSS, CPU, and end-to-end latency measurements.
+- [x] Document a local idle RSS/PSS and CPU measurement.
+- [ ] Benchmark end-to-end audio startup and release-to-clipboard latency.
 - [ ] Fault-injection tests for provider throttling, disk full, clipboard failure, and crashes.
 - [ ] Independent security and privacy review.

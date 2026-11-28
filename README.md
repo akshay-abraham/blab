@@ -46,7 +46,7 @@ This is a local-source Cargo install. A crates.io release has not been published
 - **Recoverable.** Incremental audio/results stay on disk if a request fails. Successful recordings shed their audio.
 - **Housekeeping.** Private files, rotating diagnostics, automatic old-session cleanup. Keys and transcript text stay out of logs.
 
-Groq handles transcription remotely: internet, provider limits, and API charges apply. Review important transcripts. Exact RAM use and latency need measurements on the actual build; the engineering goal is low overhead, not made-up benchmark numbers.
+Groq handles transcription remotely: internet, provider limits, and API charges apply. Review important transcripts. A local idle sample measured **6.4 MiB RSS**, **4.0 MiB PSS**, and **zero CPU ticks over 10 seconds**. These are observations, not guarantees. [Measurement details](docs/PERFORMANCE.md).
 
 ## Useful commands
 
