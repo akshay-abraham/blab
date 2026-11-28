@@ -128,7 +128,6 @@ pub fn session() -> Result<PathBuf> {
     let path = root.join(format!("{}-{}", now(), std::process::id()));
     fs::create_dir(&path)?;
     fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
-    state(&path, "recording", 0.0, 0)?;
     Ok(path)
 }
 pub fn state(path: &Path, status: &str, seconds: f64, chunks: usize) -> Result<()> {

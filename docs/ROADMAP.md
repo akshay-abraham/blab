@@ -48,7 +48,7 @@ Checked items have been verified on the current Fedora KDE Wayland system. Unche
 - [x] Private Unix-socket server/client control; no HTTP server.
 - [x] Desktop notifications through libnotify.
 - [x] Per-user systemd service installation.
-- [ ] Socket activation and idle shutdown with an explicit desktop hold-shortcut strategy; no automatic startup of the recording/API worker.
+- [x] Keep only the hotkey listener at login; recording/API workers start on demand and exit after processing.
 - [ ] PulseAudio and ALSA adapters where PipeWire is unavailable.
 - [ ] Notification fallback when no desktop notification service exists.
 - [ ] XDG autostart and non-systemd session integration.

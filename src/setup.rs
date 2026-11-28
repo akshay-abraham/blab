@@ -58,6 +58,7 @@ struct Input {
     hidden: bool,
 }
 struct App {
+    logo: Option<ratatui_image::protocol::StatefulProtocol>,
     cfg: Config,
     page: Page,
     selected: usize,
@@ -215,13 +216,13 @@ impl App {
                 cfg.language = value;
             }
         }
-        if !(15..=120).contains(&cfg.chunk_seconds)
+        if !(10..=120).contains(&cfg.chunk_seconds)
             || !(10..=7200).contains(&cfg.max_record_seconds)
             || !(1..=365).contains(&cfg.retention_days)
             || !(32..=4096).contains(&cfg.max_storage_mb)
         {
             bail!(
-                "Outside allowed range: chunks 15–120s; recording 10–7200s; retention 1–365 days; storage 32–4096 MiB"
+                "Outside allowed range: chunks 10–120s; recording 10–7200s; retention 1–365 days; storage 32–4096 MiB"
             );
         }
         save(&cfg)?;
@@ -244,6 +245,7 @@ fn tui(cfg: Config) -> Result<()> {
     let initial_checks = doctor_lines();
     let initial_issue = initial_checks.iter().any(|l| !l.starts_with("OK"));
     let mut app = App {
+        logo: crate::brand::logo(),
         cfg,
         page: Page::Home,
         selected: 0,
@@ -268,8 +270,10 @@ fn tui(cfg: Config) -> Result<()> {
             "Some prerequisites need attention. Open Check setup before starting Balb.".into();
     }
     let (tx, rx) = mpsc::channel();
+    let mut redraw = true;
     loop {
         while let Ok(task) = rx.try_recv() {
+            redraw = true;
             match task {
                 Task::Report(lines) => {
                     app.busy = false;
@@ -280,12 +284,16 @@ fn tui(cfg: Config) -> Result<()> {
                 }
             }
         }
-        draw(&mut terminal, &app)?;
+        if redraw {
+            draw(&mut terminal, &mut app)?;
+            redraw = false;
+        }
         // This timer runs only while setup is open. The background listener has no polling loop.
-        if !event::poll(Duration::from_millis(100))? {
+        if !event::poll(Duration::from_millis(if app.busy { 100 } else { 1000 }))? {
             continue;
         }
         let event = event::read()?;
+        redraw = true;
         if let Event::Paste(text) = &event {
             if let Some(input) = app.input.as_mut() {
                 for ch in text
@@ -489,7 +497,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                 ),
                 2 => (
                     Field::Chunk,
-                    "Chunk seconds · 15–120",
+                    "Chunk seconds · 10–120",
                     c.chunk_seconds.to_string(),
                 ),
                 3 => (
@@ -541,7 +549,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
     }
     Ok(())
 }
-fn draw(terminal: &mut DefaultTerminal, app: &App) -> Result<()> {
+fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     terminal.draw(|frame| {
         let area=frame.area();
         if area.width<80||area.height<24 {
@@ -565,7 +573,7 @@ fn draw(terminal: &mut DefaultTerminal, app: &App) -> Result<()> {
                 ),
                 Span::raw("  Hold to speak. Release to copy."),
             ]),
-            Line::from("GPLv3 · AI-assisted / vibe coded with Codex · Fedora KDE Wayland"),
+            Line::from("GPLv3 · AI-assisted / vibe coded with Codex · Linux / Wayland"),
         ])
         .block(Block::default().borders(Borders::BOTTOM));
         let heading =
@@ -616,7 +624,8 @@ fn draw(terminal: &mut DefaultTerminal, app: &App) -> Result<()> {
                     }
                 }
             });
-        frame.render_widget(mark, heading[0]);
+        if let Some(logo)=app.logo.as_mut(){frame.render_stateful_widget(ratatui_image::StatefulImage::default(),heading[0],logo);}
+        else{frame.render_widget(mark, heading[0]);}
         frame.render_widget(header, heading[1]);
         let title = match app.page {
             Page::Home => "Setup",
@@ -709,14 +718,6 @@ fn doctor_lines() -> Vec<String> {
         ),
         _ => "CHECK  microphone not available".into(),
     });
-    let kde = std::env::var("XDG_CURRENT_DESKTOP")
-        .unwrap_or_default()
-        .split(':')
-        .any(|d| d.eq_ignore_ascii_case("KDE"));
-    lines.push(format!(
-        "{}  KDE Plasma desktop",
-        if kde { "OK" } else { "MISSING" }
-    ));
     let portal = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -835,7 +836,7 @@ pub fn doctor() -> Result<()> {
     }
     if checks.iter().any(|l| !l.starts_with("OK")) {
         bail!(
-            "Missing desktop prerequisites. Fedora KDE packages: pipewire-utils wireplumber wl-clipboard libnotify xdg-desktop-portal-kde"
+            "Missing desktop prerequisites. Install your desktop portal and PipeWire tools. Fedora KDE packages: pipewire-utils wireplumber wl-clipboard libnotify xdg-desktop-portal-kde"
         );
     }
     Ok(())

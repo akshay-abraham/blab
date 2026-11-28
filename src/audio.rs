@@ -38,14 +38,14 @@ pub fn capture(
     cfg: &Config,
     tx: Sender<Chunk>,
 ) -> Result<(f64, usize)> {
-    let hard = cfg.chunk_seconds as usize * RATE;
-    let soft = hard * 2 / 3;
+    let hard = (cfg.chunk_seconds as usize + 3) * RATE;
+    let soft = cfg.chunk_seconds.saturating_sub(2) as usize * RATE;
     let limit = cfg.max_record_seconds as usize * RATE;
     let mut pcm = Vec::with_capacity(hard + OVERLAP);
     let mut prefix = Vec::<i16>::new();
     let mut total = 0usize;
     let mut core_start = 0usize;
-    let mut quiet = 0usize;
+    let mut pause = crate::pause::Pause::default();
     let mut index = 0;
     let mut bytes = [0u8; 4096];
     let mut pending = None;
@@ -69,27 +69,22 @@ pub fn capture(
             .context("Cannot journal microphone audio")?;
         let mut offset = 0;
         if let Some(low) = pending.take() {
-            pcm.push(i16::from_le_bytes([low, bytes[0]]));
+            let sample = i16::from_le_bytes([low, bytes[0]]);
+            pause.sample(sample);
+            pcm.push(sample);
             total += 1;
             offset = 1;
         }
         for pair in bytes[offset..n].as_chunks::<2>().0 {
-            pcm.push(i16::from_le_bytes([pair[0], pair[1]]));
+            let sample = i16::from_le_bytes([pair[0], pair[1]]);
+            pause.sample(sample);
+            pcm.push(sample);
             total += 1;
         }
         if (n - offset) % 2 == 1 {
             pending = Some(bytes[n - 1]);
         }
-        // A low-energy tail permits an early boundary without cutting words.
-        for sample in pcm.iter().rev().take(RATE / 2) {
-            if sample.unsigned_abs() < 160 {
-                quiet += 1;
-            } else {
-                break;
-            }
-        }
-        let split = pcm.len() >= hard || (pcm.len() >= soft && quiet >= RATE / 2);
-        quiet = 0;
+        let split = pcm.len() >= hard || (pcm.len() >= soft && pause.is_quiet());
         if (split || total >= limit) && pending.is_none() {
             live.sync_data()?;
             emit(path, cfg, &prefix, &pcm, core_start, index, &tx)?;
@@ -159,7 +154,7 @@ pub fn recording_command(cfg: &Config) -> std::process::Command {
         "--format",
         "s16",
         "--latency",
-        "40ms",
+        "20ms",
         "--media-role",
         "Communication",
         "--sample-count",
@@ -254,7 +249,7 @@ mod tests {
             chunk_seconds: 15,
             ..Default::default()
         };
-        let samples: Vec<i16> = (0..RATE * 32).map(|i| 1000 + (i % 100) as i16).collect();
+        let samples: Vec<i16> = (0..RATE * 40).map(|i| 1000 + (i % 100) as i16).collect();
         let raw = samples
             .iter()
             .flat_map(|s| s.to_le_bytes())

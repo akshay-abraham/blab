@@ -42,11 +42,11 @@ pub fn record() -> Result<()> {
     let runtime = config::runtime_dir()?;
     store::private_dir(&runtime)?;
     let _exclusive = store::Lock::acquire(&runtime.join("record.lock"))?;
-    let mut pool = Pool::new(&cfg)?;
-    store::cleanup(&cfg)?;
     let path = store::session()?;
     let _session_lock = store::Lock::acquire(&path.join(".lock"))?;
-    match record_inner(&path, &cfg, &mut pool) {
+    let result = record_inner(&path, &cfg);
+    let _ = store::cleanup(&cfg);
+    match result {
         Ok(()) => Ok(()),
         Err(error) => {
             let _ = store::state(
@@ -65,7 +65,7 @@ pub fn record() -> Result<()> {
         }
     }
 }
-fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
+fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
     let mut native = audio::recording_command(cfg)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -95,12 +95,6 @@ fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
         let _ = std::io::stdin().read(&mut byte);
         interrupt(&stop);
     });
-    desktop::notify(
-        "Balb · recording",
-        "Speak while holding your shortcut. Release to finish.",
-        false,
-    );
-    store::log("recording started");
     let (tx, rx) = mpsc::channel();
     let dir = path.to_path_buf();
     let config = cfg.clone();
@@ -109,15 +103,34 @@ fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
         let result = audio::capture(stdout, &dir, &config, tx);
         // Closing stdout also stops capture when the storage ceiling or time limit is reached.
         interrupt(&stopper);
+        if result.as_ref().is_ok_and(|(seconds, _)| *seconds >= 0.15) {
+            desktop::notify(
+                "Balb · putting a bow on that…",
+                "Recording stopped. Finishing the last bit.",
+                false,
+            );
+        }
         result
     });
-    let mut failed = None;
+    // Capture is already running before notifications, credentials, or TLS client setup.
+    store::state(path, "recording", 0.0, 0)?;
+    desktop::notify("Balb · you're on", "Keep holding. Say the thing.", false);
+    store::log("recording started");
+    let (mut pool, mut failed) = match Pool::new(cfg) {
+        Ok(pool) => (Some(pool), None),
+        Err(error) => {
+            interrupt(&native);
+            (None, Some(error))
+        }
+    };
     for chunk in rx {
         // Keep recording to disk after an API failure; retry can resume the journal later.
         if failed.is_some() {
             continue;
         }
         match pool
+            .as_mut()
+            .expect("API client exists when no error is recorded")
             .transcribe(path, &chunk, cfg)
             .and_then(|p| groq::save_result(path, &chunk, &p))
         {

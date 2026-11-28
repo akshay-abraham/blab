@@ -77,7 +77,7 @@ balb retry ~/.local/state/balb/sessions/SESSION_ID
 balb copy
 ```
 
-Defaults: 45-second maximum chunks, up to 30 minutes per hold, seven-day session retention, a 256 MiB session budget, and up to five approximately 1 MiB log files with seven-day age cleanup. Cleanup runs at startup and before recordings, so Balb does not need an idle cleanup timer. The most recent transcript is kept separately for `balb copy`.
+Defaults: 25-second target chunks (pause search from 23 seconds, hard boundary at 28 seconds), up to 30 minutes per hold, seven-day session retention, a 256 MiB session budget, and up to five approximately 1 MiB log files with seven-day age cleanup. Cleanup runs at startup and before recordings, so Balb does not need an idle cleanup timer. The most recent transcript is kept separately for `balb copy`.
 
 ## Performance and limitations
 

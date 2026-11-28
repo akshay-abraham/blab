@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 mod audio;
+mod brand;
 mod config;
 mod desktop;
 mod groq;
+mod pause;
 mod setup;
 mod store;
 mod worker;

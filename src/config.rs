@@ -28,7 +28,7 @@ impl Default for Config {
             shortcut: "Super+space".into(),
             model: "whisper-large-v3-turbo".into(),
             language: String::new(),
-            chunk_seconds: 45,
+            chunk_seconds: 25,
             max_record_seconds: 1800,
             retention_days: 7,
             max_storage_mb: 256,
@@ -45,8 +45,8 @@ impl Config {
         } else {
             Self::default()
         };
-        if !(15..=120).contains(&cfg.chunk_seconds) {
-            bail!("chunk_seconds must be 15–120");
+        if !(10..=120).contains(&cfg.chunk_seconds) {
+            bail!("chunk_seconds must be 10–120");
         }
         if !(10..=7200).contains(&cfg.max_record_seconds) {
             bail!("max_record_seconds must be 10–7200");
