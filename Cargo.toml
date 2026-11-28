@@ -12,7 +12,7 @@ categories = ["command-line-utilities", "multimedia::audio"]
 
 [dependencies]
 anyhow = "1"
-ratatui = "0.29"
+ratatui = "0.30"
 crossterm = "0.28"
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "global_shortcuts", "remote_desktop", "screencast"] }
 futures-util = "0.3"
