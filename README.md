@@ -2,6 +2,8 @@
 
 # Blab
 
+> **0.2.0 candidate:** native automatic paste and skippable dependency checks are under manual testing. The current crates.io release is still 0.1.2. [Test checklist](docs/RELEASE-CHECKLIST.md).
+
 ### Your mouth just got a keybinding.
 
 **100% Rust application and tests. Linux-first. Hold, yap, done.**
@@ -25,7 +27,7 @@ cargo install blab --locked
 blab setup
 ```
 
-Setup checks your desktop, helps you choose a hold shortcut, and accepts your API key. Missing a tool? It shows a suggested install command for Fedora or Arch, with **copy command and exit**. Review it, install, and run setup again. Blab never runs a package manager for you.
+Setup checks your desktop, helps you choose a hold shortcut, and accepts your API key. Missing a tool? It shows a suggested install command for Fedora or Arch, with **copy command and exit**. Review it, install, and run setup again, or press **s** to skip the checks for this setup session. Required tools remain required to record. Blab never runs a package manager for you.
 
 KDE may ask you to approve the shortcut. The tiny listener starts at login; recording and transcription workers exit when done. Open **`blab`** any time for keys, settings, checks, and recordings. Run **`blab setup`** to revisit onboarding.
 
@@ -58,7 +60,7 @@ Pick your take → **Retry transcription**. Completed work is reused. Audio stay
 
 **Prototype idle sample: 6.4 MiB RSS, one thread, zero CPU ticks over 10 seconds.** That's one measured build on one laptop, not a universal promise. [Measurements and performance decisions](docs/PERFORMANCE.md).
 
-Automatic paste uses an existing, working `ydotool` installation when available. It is best effort: focus, permissions, and application shortcuts vary. No extra daemon is installed. Your transcript stays saved and copied. Audio goes to Groq; internet, API limits, and provider charges apply. [Privacy](SECURITY.md).
+The 0.2.0 candidate uses the desktop keyboard portal for automatic paste, after native permission approval. It sends a single Paste key press and release, without a separate input daemon. Paste remains best effort: focus, permissions, and application bindings vary. Your transcript stays saved and copied. Audio goes to Groq; internet, API limits, and provider charges apply. [Privacy](SECURITY.md).
 
 **Groq Whisper is the default for fast cloud transcription.** Local inference doesn't need to compete with the rest of your laptop for memory. Self-hosted transcription, including an Ollama integration if it can supply the needed audio API, is on the [roadmap](docs/ROADMAP.md). Those backends are future work, not a feature we're pretending ships today.
 

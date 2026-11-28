@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.1.3: 2026-11-28
+## 0.2.0: candidate, awaiting manual approval
+
+- Replace the optional ydotool path with a keyboard-only desktop portal session and clipboard-first native Paste key delivery.
+- Keep the listener responsive during authorization and input delivery, invalidate pending paste after a new hold or screen lock, and release the key after errors/timeouts.
+- Add `blab paste-status` and show permission status in diagnostics.
+- Add **s** to skip dependency checks for the current setup session.
+- Keep this candidate unpublished until the maintainer manually tests and approves it.
+
+## Portal fix included in 0.2.0
 
 - Fix repeated setup checks incorrectly reporting an installed Global Shortcuts portal as missing. Each short-lived check now owns a fresh D-Bus connection.
 - Distinguish an unreachable portal from a missing KDE backend; avoid unnecessary reinstall suggestions.

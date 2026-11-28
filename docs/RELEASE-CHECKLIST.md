@@ -1,0 +1,37 @@
+# Blab 0.2.0 candidate
+
+The local candidate is `0.2.0-rc.1`. Publication requires the maintainer's explicit approval after manual testing. A green CI run or a KDE permission grant does not publish this candidate.
+
+## Changes to test
+
+- [ ] Run `blab`, open **Check setup**, go back, and repeat at least three times. An installed, reachable portal should remain OK.
+- [ ] If dependency checks fail, press **s** to skip checks and continue onboarding. Skipping leaves required tools required; it does not install them or mark the failed checks successful.
+- [ ] Approve the native KDE keyboard-control dialog. Blab requests keyboard access only, without screen capture, pointer control, or another input daemon.
+- [ ] `blab paste-status` reports `ready` after approval.
+- [ ] In an empty editor or browser text field, hold the recording shortcut, speak, and release. The result appears once and remains on the clipboard.
+- [ ] Test a text-entry program inside Foot. The native Paste key should use Foot's clipboard binding.
+- [ ] Copy the result manually with Ctrl+V in a normal text field; ensure Unicode and paragraphs survive.
+- [ ] Reject keyboard permission and confirm recording and clipboard delivery still work. Restart Blab to request permission again.
+- [ ] Re-press the recording shortcut or lock the screen while a paste is pending; a cancelled paste must not be inserted later.
+- [ ] Verify **Recordings** still offers Retry transcription, Copy transcript, and Open audio folder, with retained audio.
+
+## Automated evidence
+
+- Rust formatting, Clippy, unit/mock HTTP tests, and native PTY integration tests.
+- Repeated portal checks against the real desktop are an opt-in regression test; no microphone recording or Groq request is involved.
+- Paste gate cancellation, release after a failed press, and release after a timed-out press use synthetic tests without injecting input.
+- The PTY test uses a missing D-Bus socket to exercise dependency-check skipping consistently.
+
+## Work beyond this candidate
+
+- [ ] Additional Linux distributions, desktops, X11, architectures, and providers.
+- [ ] Controlled keypress-to-audio, release-to-clipboard, and peak-worker-memory benchmarks.
+- [ ] Physical suspend/resume, portal restart, device unplug/reconnect, and keyboard-layout validation.
+- [ ] Further fault injection for filesystem exhaustion, clipboard failure, and process crashes.
+- [ ] Independent security/privacy review and independently reproducible binary builds.
+- [ ] Configure crates.io trusted publishing, then enable its repository variable. GitHub tag releases already work; Cargo publication is currently manual.
+- [ ] Finish browser-side deletion of the mistaken `balb` crate if desired; its published version is already yanked.
+
+## After approval
+
+Set the stable version to `0.2.0`, update the changelog, and pass CI on the exact release commit. Merge the candidate, push the stable version tag, and publish the crate. Until approval, do not push a release tag or run `cargo publish` without `--dry-run`.

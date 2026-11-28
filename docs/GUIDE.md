@@ -4,7 +4,7 @@
 
 **Hold to speak. Release to copy.**
 
-A small Rust dictation app for Fedora KDE Plasma on Wayland. Hold **Meta+Space**, speak, then release. Blab finishes transcribing with Groq Whisper, saves the text, copies it to your clipboard, and sends a desktop notification. It then attempts automatic paste through an existing, working `ydotool` installation. Clipboard delivery remains the primary result.
+A small Rust dictation app for Fedora KDE Plasma on Wayland. Hold **Meta+Space**, speak, then release. Blab finishes transcribing with Groq Whisper, saves the text, copies it to your clipboard, and sends a desktop notification. It then attempts automatic paste through the desktop keyboard portal (0.2.0 candidate). Clipboard delivery remains the primary result.
 
 Blab is **AI-assisted and vibe coded with OpenAI Codex**, with direction and review from its human author. Treat this as an early project: the tests and documented limits matter more than claims about speed or reliability. Contributions, independent review, and reproducible measurements are welcome.
 
@@ -51,9 +51,13 @@ A 150 ms release grace lets a quick re-press continue the same recording. Explic
 
 ## Clipboard and automatic paste
 
-Blab saves text, copies it, and then tries Ctrl+V through an already-installed `ydotool` helper. There is no preference to configure. The helper needs its own functioning daemon/socket and input permissions; Blab does not install or grant these. On systems without that helper, manual Ctrl+V remains available.
+In the 0.2.0 candidate, Blab saves text, copies it, and then requests a native Paste key through the desktop keyboard portal. There is no setup preference. KDE may show a keyboard-control permission dialog; this requests keyboard access only. Blab does not request screen capture or pointer control, install another input daemon, or change device permissions. An approved restore token is kept in an owner-only `paste-session.json` under the Blab configuration directory.
 
-Paste is a single best-effort attempt into the focused application. The listener must confirm that the screen is unlocked and the hold shortcut is released; unavailable lock state disables the attempt. Blab cannot prove an editable field received it, does not retry into a different window, and does not bypass sites that block paste. Terminals and other apps may use different paste shortcuts. A ready notification confirms clipboard delivery, never successful insertion. Recovery in the control center and `blab copy` only copy; they do not type into the terminal you're using.
+Run `blab paste-status` to check whether keyboard permission is ready, pending, or unavailable. If access was denied or revoked, restart Blab to request a new session. Clipboard delivery remains available while permission is pending or unavailable. The shortcut listener keeps handling keys while a portal permission dialog is open.
+
+Paste is one attempt into the focused application. Blab cannot prove an editable field received it, never retries into another window, and does not bypass paste-blocking websites. The listener blocks pending paste on a new recording hold or screen lock. A dedicated Paste key avoids assuming that terminals use Ctrl+V; app bindings still need manual testing. A ready notification confirms clipboard delivery. Recovery and `blab copy` only copy, without typing into the terminal you are using.
+
+Dependency reports provide **s** to skip checks and continue this setup session. A skipped check stays a skipped check; recording tools and a working shortcut backend are still required. Reopen Check setup later to diagnose the system again.
 
 ## API keys
 
