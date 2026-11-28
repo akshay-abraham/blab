@@ -1,6 +1,6 @@
 # Speed is the feature
 
-Your voice should feel like another key on the keyboard. This is where Balb spends its complexity budget.
+Your voice should feel like another key on the keyboard. This is where Blab spends its complexity budget.
 
 ## The short trip
 
@@ -24,7 +24,7 @@ between    → one listener, asleep until an event arrives
 | Word timestamps and local paragraph formatting | Stitch text without another LLM request | Formatting is heuristic; important text needs review |
 | Remote Groq inference | Avoid local model RAM, GPU work, and heat | Internet, provider latency, quotas, and charges apply |
 | Fixed current platform helpers | Avoid repeated OS/display-server branching in capture | Broader platform selection is future setup work |
-| SVG and Ratatui only during setup | Keep rendering work out of the listener | Setup has its own temporary memory footprint |
+| Plain Ratatui setup without image rendering | Keep setup native and remove image dependencies | The terminal UI uses text and normal terminal colours |
 | Change-driven TUI redraws and metadata-based terminal detection | Avoid needless rendering and stdin-consuming probes | Unknown terminals use the safe image fallback |
 | Cleanup at startup/after work | Avoid a permanent cleanup timer | Expired files can remain until the next activity |
 
@@ -48,4 +48,4 @@ Measured binary SHA-256: `991bbc5fd31786ce1ed081b5d0f9bab58b3a7755635b9c34bf7e01
 
 Audio capture starts before HTTP-client initialization, notifications, and synchronous session-metadata flushing. Chunk boundaries use a 20 ms energy envelope near a 25-second target, searching for a pause from 23 seconds and forcing a boundary at 28 seconds. Completed chunks are transcribed while the user continues speaking.
 
-End-to-end keypress-to-audio latency, release-to-clipboard latency, and recording/upload peak memory still need a controlled benchmark. The requested PipeWire latency is 20 ms; that is not a claim of measured startup latency. The TUI renders its SVG only in setup and does not probe or read terminal input to detect image support.
+End-to-end keypress-to-audio latency, release-to-clipboard latency, and recording/upload peak memory still need a controlled benchmark. The requested PipeWire latency is 20 ms; that is not a claim of measured startup latency. The TUI uses a plain text header, with no image renderer or image-protocol probes.

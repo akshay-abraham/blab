@@ -57,8 +57,8 @@ pub fn record() -> Result<()> {
             );
             store::log("recording incomplete; audio and partial transcript retained");
             desktop::notify(
-                "Balb · that hit a snag",
-                "Completed chunks are kept. Open balb setup → Recordings to recover what was saved.",
+                "Blab · that hit a snag",
+                "Completed chunks are kept. Open blab setup → Recordings to recover what was saved.",
                 true,
             );
             Err(error)
@@ -105,7 +105,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
         interrupt(&stopper);
         if result.as_ref().is_ok_and(|(seconds, _)| *seconds >= 0.15) {
             desktop::notify(
-                "Balb · putting a bow on that…",
+                "Blab · putting a bow on that…",
                 "Recording stopped. Finishing the last bit.",
                 false,
             );
@@ -114,7 +114,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
     });
     // Capture is already running before notifications, credentials, or TLS client setup.
     store::state(path, "recording", 0.0, 0)?;
-    desktop::notify("Balb · you're on", "Keep holding. Say the thing.", false);
+    desktop::notify("Blab · you're on", "Keep holding. Say the thing.", false);
     store::log("recording started");
     let (mut pool, mut failed) = match Pool::new(cfg) {
         Ok(pool) => (Some(pool), None),
@@ -159,7 +159,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
     if seconds < 0.15 || count == 0 {
         store::state(path, "empty", seconds, count)?;
         desktop::notify(
-            "Balb · blink and you missed it",
+            "Blab · blink and you missed it",
             "Hold the shortcut while speaking. The clipboard was kept.",
             false,
         );
@@ -173,7 +173,7 @@ pub fn retry(path: &Path) -> Result<()> {
     let root = config::state_dir().join("sessions").canonicalize()?;
     let path = path.canonicalize()?;
     if path.parent() != Some(root.as_path()) {
-        bail!("Choose a recording from Balb's sessions directory");
+        bail!("Choose a recording from Blab's sessions directory");
     }
     let runtime = config::runtime_dir()?;
     store::private_dir(&runtime)?;
@@ -202,7 +202,7 @@ fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
     if text.trim().is_empty() {
         store::state(path, "silent", seconds, count)?;
         audio::remove_audio(path)?;
-        desktop::notify("Balb · nothing to paste", "The clipboard was kept.", false);
+        desktop::notify("Blab · nothing to paste", "The clipboard was kept.", false);
         return Ok(());
     }
     store::atomic(&path.join("transcript.txt"), text.as_bytes())?;
@@ -216,7 +216,7 @@ fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
         seconds
     ));
     desktop::notify(
-        "Balb · your yapping is ready",
+        "Blab · your yapping is ready",
         "On your clipboard. Ctrl+V and let it rip.",
         false,
     );

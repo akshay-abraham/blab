@@ -1,4 +1,4 @@
-# The Balb field guide
+# The Blab field guide
 
 Tiny app. Plenty of Linux out there. Here is the useful stuff without turning the front page into a manual.
 

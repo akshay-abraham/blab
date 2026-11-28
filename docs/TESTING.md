@@ -7,9 +7,9 @@ Help turn “not yet tested” into reproducible evidence. Pick a small scenario
 - [ ] Distribution and version; desktop/window manager and version.
 - [ ] Wayland or X11; portal backend and audio service.
 - [ ] Microphone and terminal emulator; terminal size for setup issues.
-- [ ] Balb version/commit, model, language hint, and shortcut.
+- [ ] Blab version/commit, model, language hint, and shortcut.
 
-Useful commands: `balb version`, `balb doctor`, and `balb status`. Do not include keys or credential files in reports. Use deliberately non-sensitive speech for public examples.
+Useful commands: `blab version`, `blab doctor`, and `blab status`. Do not include keys or credential files in reports. Use deliberately non-sensitive speech for public examples.
 
 ## Setup and basic dictation
 
@@ -36,7 +36,7 @@ Useful commands: `balb version`, `balb doctor`, and `balb status`. Do not includ
 - [ ] Recovery after a crash; disk-full and clipboard-failure behavior.
 - [ ] Screen lock, suspend/resume, logout/login, and portal restart.
 - [ ] Microphone changes, Bluetooth/USB disconnects, and default-input changes.
-- [ ] Notifications, SVG rendering, log rotation, and session cleanup.
+- [ ] Notifications, terminal layout, log rotation, and session cleanup.
 
 ## Automated checks
 
@@ -45,7 +45,7 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
-python3 scripts/check-tui.py target/debug/balb
+python3 scripts/check-tui.py target/debug/blab
 ```
 
 The normal suite uses synthetic inputs and mock HTTP. The ignored live Groq test requires a real key and consumes API quota; keep it disabled in pull-request CI. For performance reports, separate listener RSS/PSS from worker/helper memory and state recording length and build profile. See [PERFORMANCE.md](PERFORMANCE.md).

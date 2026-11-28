@@ -17,10 +17,10 @@ import time
 
 
 def main():
-    binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/balb").resolve())
-    with tempfile.TemporaryDirectory(prefix="balb-tui-test-") as temporary:
+    binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/blab").resolve())
+    with tempfile.TemporaryDirectory(prefix="blab-tui-test-") as temporary:
         root = Path(temporary)
-        config = root / "config/balb"
+        config = root / "config/blab"
         config.mkdir(parents=True)
         (config / "keys.env").write_text("GROQ_API_KEY=not-a-real-key\n")
         (config / "config.toml").write_text(f'key_file = "{config / "keys.env"}"\n')

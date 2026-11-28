@@ -14,4 +14,4 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked
-      - run: python3 scripts/check-tui.py target/debug/balb
+      - run: python3 scripts/check-tui.py target/debug/blab

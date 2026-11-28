@@ -98,7 +98,7 @@ impl Pool {
                 .connect_timeout(Duration::from_secs(10))
                 .timeout(Duration::from_secs(90))
                 .redirect(reqwest::redirect::Policy::none())
-                .user_agent("balb/0.1.0")
+                .user_agent("blab/0.1.0")
                 .build()?,
             states,
             keys,
@@ -163,11 +163,11 @@ impl Pool {
                     .map(|s| s.until)
                     .min()
                 else {
-                    bail!("No usable Groq keys; open balb setup to check your API keys");
+                    bail!("No usable Groq keys; open blab setup to check your API keys");
                 };
                 let wait = until.saturating_sub(store::now());
                 if wait > 120 {
-                    bail!("All keys are cooling down; audio saved for balb retry");
+                    bail!("All keys are cooling down; audio saved for blab retry");
                 }
                 thread::sleep(Duration::from_secs(wait.max(1)));
                 continue;
@@ -235,7 +235,7 @@ impl Pool {
                     ));
                     if tries == 0 {
                         crate::desktop::notify(
-                            "Balb · tiny pit stop",
+                            "Blab · tiny pit stop",
                             "Audio is safe. Retrying after a temporary API limit or service error.",
                             false,
                         );
@@ -245,7 +245,7 @@ impl Pool {
                     self.persist();
                     if tries >= (self.keys.len() as u32 * 2 + 4).min(64) {
                         bail!(
-                            "Groq is unavailable or its quota is exhausted; audio saved for balb retry"
+                            "Groq is unavailable or its quota is exhausted; audio saved for blab retry"
                         );
                     }
                     // Only this key cools down. Other eligible keys remain available.
@@ -410,10 +410,10 @@ mod tests {
         assert_eq!(render(&extract(response, &chunk()).unwrap()), "hello");
     }
     #[test]
-    #[ignore = "requires a real Groq key and BALB_TEST_AUDIO pointing to whisper.cpp's public jfk.wav sample"]
+    #[ignore = "requires a real Groq key and BLAB_TEST_AUDIO pointing to whisper.cpp's public jfk.wav sample"]
     fn live_groq_transcribes_public_sample() {
         let audio = std::path::PathBuf::from(
-            std::env::var_os("BALB_TEST_AUDIO").expect("set BALB_TEST_AUDIO"),
+            std::env::var_os("BLAB_TEST_AUDIO").expect("set BLAB_TEST_AUDIO"),
         );
         let cfg = Config::load().unwrap();
         let mut pool = Pool::new(&cfg).unwrap();
@@ -508,7 +508,7 @@ mod tests {
             }
             auths
         });
-        let dir = std::env::temp_dir().join(format!("balb-http-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("blab-http-test-{}", std::process::id()));
         store::private_dir(&dir).unwrap();
         store::atomic(&dir.join("chunk.wav"), &crate::audio::wav(&[0; 160])).unwrap();
         let mut pool = Pool {

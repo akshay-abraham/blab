@@ -243,7 +243,7 @@ mod tests {
     use super::*;
     #[test]
     fn chunks_overlap_without_losing_core_audio_and_recover_a_crashed_tail() {
-        let dir = std::env::temp_dir().join(format!("balb-boundary-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("blab-boundary-test-{}", std::process::id()));
         store::private_dir(&dir).unwrap();
         let cfg = Config {
             chunk_seconds: 15,
@@ -308,7 +308,7 @@ mod tests {
                 self.0.read(&mut b[..n])
             }
         }
-        let dir = std::env::temp_dir().join(format!("balb-audio-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("blab-audio-test-{}", std::process::id()));
         store::private_dir(&dir).unwrap();
         let samples = vec![1000i16; RATE * 2];
         let raw = samples.iter().flat_map(|s| s.to_le_bytes()).collect();

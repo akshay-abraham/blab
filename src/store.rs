@@ -50,19 +50,19 @@ pub fn log(message: &str) {
         let dir = config::state_dir().join("logs");
         private_dir(&dir)?;
         let _guard = Lock::acquire(&dir.join(".lock"))?;
-        let path = dir.join("balb.log");
+        let path = dir.join("blab.log");
         if fs::metadata(&path).is_ok_and(|m| m.len() >= 1024 * 1024) {
-            let _ = fs::remove_file(dir.join("balb.log.4"));
+            let _ = fs::remove_file(dir.join("blab.log.4"));
             for i in (1..4).rev() {
                 let _ = fs::rename(
-                    dir.join(format!("balb.log.{i}")),
-                    dir.join(format!("balb.log.{}", i + 1)),
+                    dir.join(format!("blab.log.{i}")),
+                    dir.join(format!("blab.log.{}", i + 1)),
                 );
             }
-            let _ = fs::rename(&path, dir.join("balb.log.1"));
+            let _ = fs::rename(&path, dir.join("blab.log.1"));
         }
         for entry in fs::read_dir(&dir)?.flatten() {
-            if entry.file_name().to_string_lossy().starts_with("balb.log.")
+            if entry.file_name().to_string_lossy().starts_with("blab.log.")
                 && entry
                     .metadata()?
                     .modified()?
@@ -95,7 +95,7 @@ impl Lock {
             .open(path)?;
         // SAFETY: valid open file descriptor; the lock lives as long as this File.
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            bail!("Balb is already running or this recording is busy");
+            bail!("Blab is already running or this recording is busy");
         }
         Ok(Self(file))
     }
@@ -212,7 +212,7 @@ mod tests {
     use super::*;
     #[test]
     fn atomic_files_and_session_lock() {
-        let dir = std::env::temp_dir().join(format!("balb-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("blab-test-{}", std::process::id()));
         private_dir(&dir).unwrap();
         let lock = Lock::acquire(&dir.join("lock")).unwrap();
         assert!(Lock::acquire(&dir.join("lock")).is_err());

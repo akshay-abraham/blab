@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 mod audio;
-mod brand;
 mod config;
 mod desktop;
 mod groq;
@@ -16,7 +15,7 @@ fn main() {
         libc::umask(0o077);
     }
     if let Err(error) = run() {
-        eprintln!("Balb: {error:#}");
+        eprintln!("Blab: {error:#}");
         store::log("command failed; diagnostic printed to invoking terminal");
         std::process::exit(1);
     }
@@ -40,7 +39,7 @@ fn run() -> anyhow::Result<()> {
         }
         "retry" => {
             worker::retry(&std::path::PathBuf::from(args.get(1).ok_or_else(|| {
-                anyhow::anyhow!("Usage: balb retry SESSION_DIRECTORY")
+                anyhow::anyhow!("Usage: blab retry SESSION_DIRECTORY")
             })?))
         }
         "copy" => {
@@ -49,15 +48,15 @@ fn run() -> anyhow::Result<()> {
         }
         "doctor" => setup::doctor(),
         "version" | "--version" => {
-            println!("Balb {} · GPLv3", env!("CARGO_PKG_VERSION"));
+            println!("Blab {} · GPLv3", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         "help" | "--help" | "-h" => {
             println!(
-                "Balb · Hold to speak. Release to copy.\n\n  balb setup          Terminal setup, API keys, health checks, recovery\n  balb doctor         Check this desktop's prerequisites\n  balb daemon         Listen for the configured hold shortcut\n  balb status         Show idle / recording / processing\n  balb start          Start recording through the running listener\n  balb stop           Stop recording and finish transcription\n  balb keys           Check each key (never prints full keys)\n  balb retry DIR      Resume a saved recording\n  balb copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. No automatic typing.\nConfig: ~/.config/balb/  Data/logs: ~/.local/state/balb/\nLicense: GPL-3.0-only"
+                "Blab · Hold to speak. Release to copy.\n\n  blab setup          Terminal setup, API keys, health checks, recovery\n  blab doctor         Check this desktop's prerequisites\n  blab daemon         Listen for the configured hold shortcut\n  blab status         Show idle / recording / processing\n  blab start          Start recording through the running listener\n  blab stop           Stop recording and finish transcription\n  blab keys           Check each key (never prints full keys)\n  blab retry DIR      Resume a saved recording\n  blab copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. No automatic typing.\nConfig: ~/.config/blab/  Data/logs: ~/.local/state/blab/\nLicense: GPL-3.0-only"
             );
             Ok(())
         }
-        _ => anyhow::bail!("Unknown command; run balb help"),
+        _ => anyhow::bail!("Unknown command; run blab help"),
     }
 }

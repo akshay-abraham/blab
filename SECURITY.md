@@ -1,10 +1,10 @@
 # Security and privacy
 
-Balb has not had an independent security audit. AI-assisted development is not a substitute for review. It is an early desktop utility, not a hardened security boundary.
+Blab has not had an independent security audit. AI-assisted development is not a substitute for review. It is an early desktop utility, not a hardened security boundary.
 
-Balb reads the microphone only during an active recording, sends that audio to Groq over verified HTTPS, and intentionally writes completed text to your desktop clipboard. Credentials, recordings, partial results, and transcripts live in private files under your user profile. They are not encrypted by Balb. Your desktop clipboard manager may store copies independently.
+Blab reads the microphone only during an active recording, sends that audio to Groq over verified HTTPS, and intentionally writes completed text to your desktop clipboard. Credentials, recordings, partial results, and transcripts live in private files under your user profile. They are not encrypted by Blab. Your desktop clipboard manager may store copies independently.
 
-Balb does not execute transcript text as commands, type into focused applications, require root, read raw keyboard devices, or grant input-device permissions. Its hold shortcut uses the desktop portal. HTTP redirects are disabled for credential-bearing API requests. API response bodies and full credentials are excluded from diagnostic logs.
+Blab does not execute transcript text as commands, type into focused applications, require root, read raw keyboard devices, or grant input-device permissions. Its hold shortcut uses the desktop portal. HTTP redirects are disabled for credential-bearing API requests. API response bodies and full credentials are excluded from diagnostic logs.
 
 Report suspected vulnerabilities privately to the project maintainer through the hosting platform's private vulnerability-reporting feature when available. Until a public upstream and private contact are established, do not publish exploit details or private data in public issues. Revoke exposed API keys immediately through Groq.
 

@@ -14,7 +14,7 @@ fn main() {
         .collect();
     if !missing.is_empty() {
         println!(
-            "cargo:warning=Balb runtime tools missing on this build host: {}. Run balb doctor after installation.",
+            "cargo:warning=Blab runtime tools missing on this build host: {}. Run blab doctor after installation.",
             missing.join(", ")
         );
         println!(

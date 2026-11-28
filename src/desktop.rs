@@ -36,22 +36,22 @@ pub fn install() -> Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     store::atomic(
-        &icons.join("io.github.balb.Dictation.svg"),
-        include_bytes!("../assets/balb.svg"),
+        &icons.join("io.github.blab.Dictation.svg"),
+        include_bytes!("../assets/blab.svg"),
     )?;
     let desktop = format!(
-        "[Desktop Entry]\nType=Application\nName=Balb\nComment=Hold to speak. Release to copy.\nExec=\"{}\" setup\nIcon=io.github.balb.Dictation\nTerminal=true\nCategories=AudioVideo;Audio;\nStartupNotify=false\n",
+        "[Desktop Entry]\nType=Application\nName=Blab\nComment=Hold to speak. Release to copy.\nExec=\"{}\" setup\nIcon=io.github.blab.Dictation\nTerminal=true\nCategories=AudioVideo;Audio;\nStartupNotify=false\n",
         quoted.replace('$', "\\$").replace('`', "\\`")
     );
     store::atomic(
-        &applications.join("io.github.balb.Dictation.desktop"),
+        &applications.join("io.github.blab.Dictation.desktop"),
         desktop.as_bytes(),
     )?;
     let unit = format!(
-        "[Unit]\nDescription=Balb hold-to-record dictation\nPartOf=graphical-session.target\nAfter=graphical-session.target\nStartLimitIntervalSec=120\nStartLimitBurst=3\n\n[Service]\nType=simple\nExecStart=\"{}\" daemon\nRestart=on-failure\nRestartSec=5\nTimeoutStopSec=12\nKillMode=mixed\nUMask=0077\nNoNewPrivileges=true\nRestrictSUIDSGID=true\nLockPersonality=true\n\n[Install]\nWantedBy=graphical-session.target\n",
+        "[Unit]\nDescription=Blab hold-to-record dictation\nPartOf=graphical-session.target\nAfter=graphical-session.target\nStartLimitIntervalSec=120\nStartLimitBurst=3\n\n[Service]\nType=simple\nExecStart=\"{}\" daemon\nRestart=on-failure\nRestartSec=5\nTimeoutStopSec=12\nKillMode=mixed\nUMask=0077\nNoNewPrivileges=true\nRestrictSUIDSGID=true\nLockPersonality=true\n\n[Install]\nWantedBy=graphical-session.target\n",
         quoted.replace('$', "$$")
     );
-    store::atomic(&units.join("balb.service"), unit.as_bytes())?;
+    store::atomic(&units.join("blab.service"), unit.as_bytes())?;
     if !std::process::Command::new("systemctl")
         .args(["--user", "daemon-reload"])
         .status()?
@@ -66,9 +66,9 @@ pub fn notify(title: &str, body: &str, error: bool) {
     // Fixed strings only. Transcript content never goes into desktop notifications.
     let _ = std::process::Command::new("notify-send")
         .args([
-            "--app-name=Balb",
-            "--icon=io.github.balb.Dictation",
-            "--hint=string:x-canonical-private-synchronous:balb",
+            "--app-name=Blab",
+            "--icon=io.github.blab.Dictation",
+            "--hint=string:x-canonical-private-synchronous:blab",
             "--expire-time=4000",
             if error {
                 "--urgency=critical"
@@ -105,7 +105,7 @@ pub fn clipboard(text: &str) -> Result<()> {
 }
 pub fn control(action: &str) -> Result<String> {
     let mut socket = UnixStream::connect(config::runtime_dir()?.join("control.sock"))
-        .context("Balb is not running. Start it with: systemctl --user start balb")?;
+        .context("Blab is not running. Start it with: systemctl --user start blab")?;
     socket.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
     socket.write_all(action.as_bytes())?;
     socket.shutdown(std::net::Shutdown::Write)?;
@@ -162,10 +162,10 @@ async fn run(cfg: Config) -> Result<()> {
     // An explicit ID lets KDE persist the binding across restarts.
     ashpd::register_host_app_with_connection(
         connection.clone(),
-        "io.github.balb.Dictation".parse()?,
+        "io.github.blab.Dictation".parse()?,
     )
     .await
-    .context("Desktop portal could not register Balb")?;
+    .context("Desktop portal could not register Blab")?;
     let portal = GlobalShortcuts::with_connection(connection.clone()).await?;
     let session = portal.create_session(Default::default()).await?;
     let session_path = serde_json::to_value(&session)?
@@ -188,13 +188,13 @@ async fn run(cfg: Config) -> Result<()> {
         .await?
         .response()?;
     if response.shortcuts().is_empty() {
-        bail!("No shortcut granted. Run balb setup, then restart Balb");
+        bail!("No shortcut granted. Run blab setup, then restart Blab");
     }
     let binding = response.shortcuts()[0].trigger_description();
     store::log(&format!("listener ready; binding {binding}"));
-    println!("Balb ready: hold {binding}. Release to transcribe and copy.");
+    println!("Blab ready: hold {binding}. Release to transcribe and copy.");
     notify(
-        "Balb · all ears",
+        "Blab · all ears",
         &format!("Hold {binding} to speak. Release to copy the transcript."),
         false,
     );
@@ -216,7 +216,7 @@ async fn run(cfg: Config) -> Result<()> {
                 let Some(event)=event else {break;};
                 if event.session_handle().as_str()!=session_path || event.shortcut_id()!=shortcut_id || held {continue;}
                 held=true;
-                if start(&mut active)?=="busy" {notify("Balb · one thought at a time","Finishing your last take. Watch for the ready notification.",false);}
+                if start(&mut active)?=="busy" {notify("Blab · one thought at a time","Finishing your last take. Watch for the ready notification.",false);}
             }
             event=released.next()=>{
                 let Some(event)=event else {break;};

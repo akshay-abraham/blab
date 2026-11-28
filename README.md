@@ -1,18 +1,18 @@
-<p align="center"><img src="https://raw.githubusercontent.com/akshay-abraham/balb/main/assets/balb.svg" width="112" height="112" alt="Balb logo"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/akshay-abraham/blab/main/assets/blab.svg" width="112" height="112" alt="Blab logo"></p>
 
-# Balb
+# Blab
 
 ### Hold Meta+Space. Yap your bullshit. Ctrl+V.
 
 **Your mouth just got a keybinding. Linux-first. Rust-powered. Performance obsessed.**
 
-Your voice should feel like an extension of your keyboard. Hold, speak, release. Balb sends a **“your yapping is ready”** notification. Hit the programmer's favorite keybinding—**Ctrl+V**—and paste wherever you like.
+Your voice should feel like an extension of your keyboard. Hold, speak, release. Blab sends a **“your yapping is ready”** notification. Hit the programmer's favorite keybinding, **Ctrl+V**, and paste wherever you like.
 
 <p align="center"><kbd>Meta</kbd> + <kbd>Space</kbd> → yap → release → notification → <kbd>Ctrl</kbd> + <kbd>V</kbd></p>
 
 **Foot-terminal energy:** start snappy, stay small, get out of the way. No floating overlay circus. No whole-ass browser engine for a microphone button. Your last gigabyte deserves better.
 
-Long rant? Groq Whisper transcribes chunks while you speak, with pauses near **25 seconds** shaping the cuts. Balb keeps the pieces in order, adds paragraph breaks, and copies the finished text. You control the paste.
+Long rant? Groq Whisper transcribes chunks while you speak, with pauses near **25 seconds** shaping the cuts. Blab keeps the pieces in order, adds paragraph breaks, and copies the finished text. You control the paste.
 
 **Local idle-listener sample: 6.4 MiB RSS. One thread. Zero CPU ticks over 10 seconds.** [Numbers and limits](docs/PERFORMANCE.md).
 
@@ -27,13 +27,13 @@ Long rant? Groq Whisper transcribes chunks while you speak, with pauses near **2
 | Workers that exit | Recording/API memory goes away after the job |
 | Groq inference + local formatting | No local model, GPU load, or extra formatting-model call |
 
-Setup, SVG rendering, and platform checks stay out of the recording loop. Recovery adds deliberate disk I/O so a network tantrum doesn't eat your rant. [Every decision, measurement, and trade-off](docs/PERFORMANCE.md).
+Terminal setup and platform checks stay out of the recording loop. Recovery adds deliberate disk I/O so a network tantrum doesn't eat your rant. [Every decision, measurement, and trade-off](docs/PERFORMANCE.md).
 
 ## Install
 
 First release: **Fedora KDE Plasma on Wayland + Groq**. Requires Rust **1.89+** and a Groq API key.
 
-Suggested Fedora KDE dependencies—check the command for your distribution/version:
+Suggested Fedora KDE dependencies: check the command for your distribution/version:
 
 ```sh
 sudo dnf install gcc pipewire-utils wireplumber wl-clipboard libnotify xdg-desktop-portal-kde
@@ -42,11 +42,11 @@ sudo dnf install gcc pipewire-utils wireplumber wl-clipboard libnotify xdg-deskt
 Install a published release:
 
 ```sh
-cargo install balb --locked
-balb setup
+cargo install blab --locked
+blab setup
 ```
 
-Add your key, pick a hold shortcut, and choose **Start / restart Balb**. KDE may ask you to confirm the binding once. Setup lives in your terminal; the little listener starts at login and workers exit when they're done.
+Add your key, pick a hold shortcut, and choose **Start / restart Blab**. KDE may ask you to confirm the binding once. Setup lives in your terminal; the little listener starts at login and workers exit when they're done.
 
 From a source checkout, use `cargo install --path . --locked` instead. This also works before the first crates.io publication.
 

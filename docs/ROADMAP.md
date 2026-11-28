@@ -47,7 +47,7 @@ Checked items are implemented, with validation on the current Fedora KDE Wayland
 - [ ] Detect distribution/version, desktop/WM, display protocol, and available capabilities during setup.
 - [ ] Report missing dependencies first and exit setup cleanly before starting the listener.
 - [ ] Suggest distro-native installation commands: pacman for Arch, dnf for Fedora, apt for Debian/Ubuntu, and others.
-- [ ] Label suggestions: **Suggested install command—review it for your distribution and version.** Do not execute package-manager commands automatically.
+- [ ] Label suggestions: **Suggested install command, review it for your distribution and version.** Do not execute package-manager commands automatically.
 - [ ] After checks pass, save the selected audio, shortcut, clipboard, notification, and startup adapters.
 - [ ] Resolve the adapter implementations once; avoid OS/display-server detection branches in each recording or clipboard operation.
 - [ ] If the session configuration changes, request reconfiguration instead of silently using an incompatible cached adapter.

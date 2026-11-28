@@ -17,10 +17,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Style, Stylize},
     text::{Line, Span},
-    widgets::{
-        Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
-        canvas::{Canvas, Line as Stroke},
-    },
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
 use std::{
     fs,
@@ -58,7 +55,6 @@ struct Input {
     hidden: bool,
 }
 struct App {
-    logo: Option<ratatui_image::protocol::StatefulProtocol>,
     cfg: Config,
     page: Page,
     selected: usize,
@@ -88,8 +84,8 @@ impl App {
                 "Settings                  Shortcut / microphone / limits".into(),
                 "Recordings                Recover pending audio / copy text".into(),
                 "Check setup               Desktop and microphone checks".into(),
-                "Start / restart Balb       Enable listener at desktop login".into(),
-                "Stop Balb                  Disable background listener".into(),
+                "Start / restart Blab       Enable listener at desktop login".into(),
+                "Stop Blab                  Disable background listener".into(),
             ],
             Page::Pool => self
                 .cfg
@@ -228,7 +224,7 @@ impl App {
         }
         save(&cfg)?;
         self.cfg = cfg;
-        self.status = "Saved. Restart Balb to apply shortcut/microphone changes.".into();
+        self.status = "Saved. Restart Blab to apply shortcut/microphone changes.".into();
         Ok(())
     }
 }
@@ -246,7 +242,6 @@ fn tui(cfg: Config) -> Result<()> {
     let initial_checks = doctor_lines();
     let initial_issue = initial_checks.iter().any(|l| !l.starts_with("OK"));
     let mut app = App {
-        logo: crate::brand::logo(),
         cfg,
         page: Page::Home,
         selected: 0,
@@ -268,7 +263,7 @@ fn tui(cfg: Config) -> Result<()> {
     }
     if initial_issue {
         app.status =
-            "Some prerequisites need attention. Open Check setup before starting Balb.".into();
+            "Some prerequisites need attention. Open Check setup before starting Blab.".into();
     }
     let (tx, rx) = mpsc::channel();
     let mut redraw = true;
@@ -417,9 +412,9 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                             return;
                         }
                         let args = if start {
-                            vec!["--user", "enable", "balb.service"]
+                            vec!["--user", "enable", "blab.service"]
                         } else {
-                            vec!["--user", "disable", "--now", "balb.service"]
+                            vec!["--user", "disable", "--now", "blab.service"]
                         };
                         let result = Command::new("systemctl").args(args).output();
                         let mut lines = match result {
@@ -432,7 +427,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                         };
                         if start {
                             match Command::new("systemctl")
-                                .args(["--user", "restart", "balb.service"])
+                                .args(["--user", "restart", "blab.service"])
                                 .output()
                             {
                                 Ok(r) if r.status.success() => lines
@@ -560,7 +555,7 @@ fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     terminal.draw(|frame| {
         let area=frame.area();
         if area.width<80||area.height<24 {
-            let text=format!("\nBalb needs a little elbow room.\n\nResize your terminal to at least 80 columns × 24 rows.\nCurrent size: {} × {}\n\nSetup resumes automatically. q or Ctrl+C exits.",area.width,area.height);
+            let text=format!("\nBlab needs a little elbow room.\n\nResize your terminal to at least 80 columns × 24 rows.\nCurrent size: {} × {}\n\nSetup resumes automatically. q or Ctrl+C exits.",area.width,area.height);
             frame.render_widget(Paragraph::new(text).centered().wrap(Wrap{trim:false}).block(Block::default().borders(Borders::ALL).title("Resize terminal")),area);return;
         }
         let areas = Layout::vertical([
@@ -572,10 +567,9 @@ fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
         let header = Paragraph::new(vec![
             Line::from(vec![
                 Span::styled(
-                    " Balb ",
+                    " Blab ",
                     Style::default()
-                        .fg(Color::Black)
-                        .bg(Color::Rgb(224, 122, 63))
+                        .fg(Color::Rgb(224, 122, 63))
                         .bold(),
                 ),
                 Span::raw("  Hold to speak. Release to copy."),
@@ -583,57 +577,7 @@ fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
             Line::from("GPLv3 · AI-assisted / vibe coded with Codex · Linux / Wayland"),
         ])
         .block(Block::default().borders(Borders::BOTTOM));
-        let heading =
-            Layout::horizontal([Constraint::Length(11), Constraint::Min(1)]).split(areas[0]);
-        let accent = Color::Rgb(224, 122, 63);
-        let mark = Canvas::default()
-            .x_bounds([32., 224.])
-            .y_bounds([32., 224.])
-            .paint(|ctx| {
-                let mut line = |a: (f64, f64), b: (f64, f64)| {
-                    ctx.draw(&Stroke {
-                        x1: a.0,
-                        y1: 256. - a.1,
-                        x2: b.0,
-                        y2: 256. - b.1,
-                        color: accent,
-                    })
-                };
-                line((79., 182.), (65., 205.));
-                line((65., 205.), (110., 188.));
-                let curves = [
-                    [(110., 188.), (150., 196.), (187., 174.), (197., 141.)],
-                    [(197., 141.), (209., 102.), (185., 67.), (148., 59.)],
-                    [(148., 59.), (112., 51.), (76., 63.), (61., 90.)],
-                    [(61., 90.), (46., 116.), (51., 148.), (73., 152.)],
-                    [(73., 152.), (96., 156.), (101., 94.), (119., 94.)],
-                    [(119., 94.), (136., 94.), (123., 151.), (140., 151.)],
-                    [(140., 151.), (154., 151.), (152., 112.), (164., 112.)],
-                    [(164., 112.), (174., 112.), (175., 132.), (168., 143.)],
-                ];
-                for p in curves {
-                    let mut last = p[0];
-                    for i in 1..=24 {
-                        let t = i as f64 / 24.;
-                        let u = 1. - t;
-                        let point = (
-                            u * u * u * p[0].0
-                                + 3. * u * u * t * p[1].0
-                                + 3. * u * t * t * p[2].0
-                                + t * t * t * p[3].0,
-                            u * u * u * p[0].1
-                                + 3. * u * u * t * p[1].1
-                                + 3. * u * t * t * p[2].1
-                                + t * t * t * p[3].1,
-                        );
-                        line(last, point);
-                        last = point;
-                    }
-                }
-            });
-        if let Some(logo)=app.logo.as_mut(){frame.render_stateful_widget(ratatui_image::StatefulImage::default(),heading[0],logo);}
-        else{frame.render_widget(mark, heading[0]);}
-        frame.render_widget(header, heading[1]);
+        frame.render_widget(header, areas[0]);
         let title = match app.page {
             Page::Home => "Setup",
             Page::Pool => "API keys · a add · i import · d remove · h health · r reset cooldowns",
@@ -813,13 +757,13 @@ pub fn run(args: &[String]) -> Result<()> {
     if args.first().is_some_and(|s| s == "--install") {
         doctor()?;
         crate::desktop::install()?;
-        println!("Installed Balb desktop launcher, icon, and user service.");
+        println!("Installed Blab desktop launcher, icon, and user service.");
         return Ok(());
     }
     if args.first().is_some_and(|s| s == "--import-keys") {
         let path = PathBuf::from(
             args.get(1)
-                .context("Usage: balb setup --import-keys FILE")?,
+                .context("Usage: blab setup --import-keys FILE")?,
         );
         let count = import_keys(&path, &cfg)?;
         save(&cfg)?;
@@ -830,7 +774,7 @@ pub fn run(args: &[String]) -> Result<()> {
         return Ok(());
     }
     if !io::stdin().is_terminal() {
-        bail!("Run balb setup in a terminal");
+        bail!("Run blab setup in a terminal");
     }
     save(&cfg)?;
     tui(cfg)

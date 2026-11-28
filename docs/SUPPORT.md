@@ -1,22 +1,22 @@
 # Support and test status
 
-Balb 0.1.0 targets **Groq + KDE Plasma on Wayland**. Broader Linux and provider support is a roadmap, not a compatibility guarantee. We welcome contributors to test, improve, and polish additional systems.
+Blab 0.1.0 targets **Groq + KDE Plasma on Wayland**. Broader Linux and provider support is a roadmap, not a compatibility guarantee. We welcome contributors to test, improve, and polish additional systems.
 
 ## Systems
 
 Check a box only after the core workflow passes on that exact combination. Add versions, notes, and bug links in your PR.
 
-- [x] **Fedora 45 · KDE Plasma 6.8.3 · Wayland** — user-tested hold, transcription, clipboard, manual paste, and notifications; English/Groq.
-- [ ] **Fedora Workstation · GNOME · Wayland** — not yet tested.
-- [ ] **Arch / derivatives · KDE · Wayland** — not yet tested.
-- [ ] **Arch / derivatives · GNOME · Wayland** — not yet tested.
-- [ ] **Pop!_OS / other distributions · COSMIC · Wayland** — not yet tested.
-- [ ] **Debian / Ubuntu / openSUSE · Wayland desktops** — not yet tested; add separate rows for exact combinations.
-- [ ] **Sway / Hyprland / Niri / other Wayland WMs** — not yet tested; missing shortcut portals need a native adapter.
-- [ ] **KDE / GNOME / XFCE / Cinnamon / MATE / LXQt / Budgie · X11** — planned X11 shortcut and clipboard adapters are needed first.
-- [ ] **i3 / bspwm / Openbox · X11** — planned X11 and session integration needed.
-- [ ] **Non-systemd distributions** — alternate session startup planned.
-- [ ] **ARM64 / musl / other Linux targets** — build and runtime tests needed.
+- [x] **Fedora 45 · KDE Plasma 6.8.3 · Wayland**: user-tested hold, transcription, clipboard, manual paste, and notifications; English/Groq.
+- [ ] **Fedora Workstation · GNOME · Wayland**: not yet tested.
+- [ ] **Arch / derivatives · KDE · Wayland**: not yet tested.
+- [ ] **Arch / derivatives · GNOME · Wayland**: not yet tested.
+- [ ] **Pop!_OS / other distributions · COSMIC · Wayland**: not yet tested.
+- [ ] **Debian / Ubuntu / openSUSE · Wayland desktops**: not yet tested; add separate rows for exact combinations.
+- [ ] **Sway / Hyprland / Niri / other Wayland WMs**: not yet tested; missing shortcut portals need a native adapter.
+- [ ] **KDE / GNOME / XFCE / Cinnamon / MATE / LXQt / Budgie · X11**: planned X11 shortcut and clipboard adapters are needed first.
+- [ ] **i3 / bspwm / Openbox · X11**: planned X11 and session integration needed.
+- [ ] **Non-systemd distributions**: alternate session startup planned.
+- [ ] **ARM64 / musl / other Linux targets**: build and runtime tests needed.
 
 Setup checks capabilities rather than rejecting a desktop by name. That does not certify an untested combination.
 
