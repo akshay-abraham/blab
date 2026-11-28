@@ -1,0 +1,438 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use crate::{
+    config::Config,
+    store::{self, Chunk},
+};
+use anyhow::{Context, Result, bail};
+use reqwest::blocking::{Client, multipart};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    hash::{Hash, Hasher},
+    io::Read,
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
+
+const BASE: &str = "https://api.groq.com/openai/v1";
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Piece {
+    pub text: String,
+    pub start: f64,
+    pub end: f64,
+}
+#[derive(Debug, Default, Deserialize)]
+struct Response {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    words: Vec<Word>,
+    #[serde(default)]
+    segments: Vec<Segment>,
+}
+#[derive(Debug, Deserialize)]
+struct Word {
+    word: String,
+    start: f64,
+    end: f64,
+}
+#[derive(Debug, Deserialize)]
+struct Segment {
+    text: String,
+    start: f64,
+    end: f64,
+    #[serde(default)]
+    no_speech_prob: f64,
+    #[serde(default)]
+    avg_logprob: f64,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct KeyState {
+    id: u64,
+    until: u64,
+    disabled: bool,
+}
+pub struct Pool {
+    client: Client,
+    keys: Vec<String>,
+    states: Vec<KeyState>,
+    current: usize,
+    next: Instant,
+}
+impl Pool {
+    pub fn new(cfg: &Config) -> Result<Self> {
+        let keys = cfg.keys()?;
+        let saved: Vec<KeyState> = fs::read(crate::config::state_dir().join("pool.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        let states = keys
+            .iter()
+            .map(|key| {
+                let mut hash = std::hash::DefaultHasher::new();
+                key.hash(&mut hash);
+                let id = hash.finish();
+                saved
+                    .iter()
+                    .find(|s| s.id == id)
+                    .cloned()
+                    .unwrap_or(KeyState {
+                        id,
+                        ..Default::default()
+                    })
+            })
+            .collect();
+        Ok(Self {
+            client: Client::builder()
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(90))
+                .redirect(reqwest::redirect::Policy::none())
+                .user_agent("vox/0.1.0")
+                .build()?,
+            states,
+            keys,
+            current: 0,
+            next: Instant::now(),
+        })
+    }
+    pub fn health(&self, model: &str) -> Vec<String> {
+        self.keys
+            .iter()
+            .enumerate()
+            .map(|(i, key)| {
+                let result = self
+                    .client
+                    .get(format!("{BASE}/models/{model}"))
+                    .bearer_auth(key)
+                    .send();
+                let status = match result {
+                    Ok(r) if r.status().is_success() => {
+                        "OK — credentials accepted; model visible (audio quota untested)".into()
+                    }
+                    Ok(r) if r.status().as_u16() == 429 => {
+                        "THROTTLED — wait for provider cooldown".into()
+                    }
+                    Ok(r) => format!("HTTP {} — check key/model access", r.status().as_u16()),
+                    Err(_) => "UNREACHABLE — connection or TLS error".into(),
+                };
+                format!(
+                    "Key {} (…{}): {status}",
+                    i + 1,
+                    key.chars()
+                        .rev()
+                        .take(4)
+                        .collect::<String>()
+                        .chars()
+                        .rev()
+                        .collect::<String>()
+                )
+            })
+            .collect()
+    }
+    pub fn transcribe(&mut self, path: &Path, chunk: &Chunk, cfg: &Config) -> Result<Vec<Piece>> {
+        if chunk.silent {
+            return Ok(vec![]);
+        }
+        let mut tries = 0u32;
+        loop {
+            let eligible: Vec<_> = self
+                .states
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| !s.disabled && s.until <= store::now())
+                .map(|(i, _)| i)
+                .collect();
+            if eligible.is_empty() {
+                let Some(until) = self
+                    .states
+                    .iter()
+                    .filter(|s| !s.disabled)
+                    .map(|s| s.until)
+                    .min()
+                else {
+                    bail!("No usable Groq keys; open vox setup to check the pool");
+                };
+                let wait = until.saturating_sub(store::now());
+                if wait > 120 {
+                    bail!("All keys are cooling down; audio saved for vox retry");
+                }
+                thread::sleep(Duration::from_secs(wait.max(1)));
+                continue;
+            }
+            self.current = eligible[random_index(eligible.len())?];
+            thread::sleep(self.next.saturating_duration_since(Instant::now()));
+            let part = multipart::Part::file(path.join(&chunk.file))?.mime_str("audio/wav")?;
+            let mut form = multipart::Form::new()
+                .text("model", cfg.model.clone())
+                .text("response_format", "verbose_json")
+                .text("timestamp_granularities[]", "word")
+                .text("temperature", "0")
+                .part("file", part);
+            if !cfg.language.is_empty() {
+                form = form.text("language", cfg.language.clone());
+            }
+            // Sequential requests and a 3.1s floor avoid bursts at the published 20 RPM baseline.
+            self.next = Instant::now() + Duration::from_millis(3100);
+            let response = self
+                .client
+                .post(format!("{BASE}/audio/transcriptions"))
+                .bearer_auth(&self.keys[self.current])
+                .multipart(form)
+                .send();
+            match response {
+                Ok(r) if r.status().is_success() => {
+                    let mut body = Vec::new();
+                    r.take(4 * 1024 * 1024 + 1)
+                        .read_to_end(&mut body)
+                        .context("Could not read Groq response")?;
+                    if body.len() > 4 * 1024 * 1024 {
+                        bail!("Groq response exceeded safety limit");
+                    }
+                    let result: Response =
+                        serde_json::from_slice(&body).context("Unexpected Groq response format")?;
+                    self.states[self.current].until = 0;
+                    self.persist();
+                    store::log(&format!(
+                        "chunk {} transcribed with pool key {}",
+                        chunk.index,
+                        self.current + 1
+                    ));
+                    return Ok(extract(result, chunk));
+                }
+                Ok(r) if [401, 403].contains(&r.status().as_u16()) => {
+                    store::log(&format!(
+                        "pool key {} rejected HTTP {}",
+                        self.current + 1,
+                        r.status().as_u16()
+                    ));
+                    self.states[self.current].disabled = true;
+                    self.persist();
+                    continue;
+                }
+                Ok(r) if r.status().as_u16() == 429 || r.status().is_server_error() => {
+                    let code = r.status().as_u16();
+                    let delay = retry_delay(
+                        r.headers().get("retry-after").and_then(|v| v.to_str().ok()),
+                        tries,
+                    );
+                    store::log(&format!(
+                        "HTTP {code}; attempt {}; cooldown {}s",
+                        tries + 1,
+                        delay.as_secs()
+                    ));
+                    if tries == 0 {
+                        crate::desktop::notify(
+                            "Vox · waiting for Groq",
+                            "Audio is safe. Retrying after a temporary API limit or service error.",
+                            false,
+                        );
+                    }
+                    tries += 1;
+                    self.states[self.current].until = store::now() + delay.as_secs() + 1;
+                    self.persist();
+                    if tries >= (self.keys.len() as u32 * 2 + 4).min(64) {
+                        bail!(
+                            "Groq is unavailable or its quota is exhausted; audio saved for vox retry"
+                        );
+                    }
+                    // Only this key cools down. Other eligible keys remain available.
+                }
+                Ok(r) => bail!(
+                    "Groq returned HTTP {}; audio saved for retry",
+                    r.status().as_u16()
+                ),
+                Err(_) => {
+                    tries += 1;
+                    if tries >= (self.keys.len() as u32 * 2 + 4).min(64) {
+                        bail!("Groq connection failed after retries; audio saved");
+                    }
+                    store::log(&format!("network error; retry {tries}"));
+                    self.states[self.current].until =
+                        store::now() + retry_delay(None, tries).as_secs() + 1;
+                    self.persist();
+                }
+            }
+        }
+    }
+    fn persist(&self) {
+        let _ = store::json(&crate::config::state_dir().join("pool.json"), &self.states);
+    }
+}
+fn random_index(len: usize) -> Result<usize> {
+    let mut bytes = [0; 8];
+    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok((u64::from_ne_bytes(bytes) % len as u64) as usize)
+}
+pub fn retry_delay(header: Option<&str>, attempt: u32) -> Duration {
+    let jitter = u64::from(std::process::id() % 700);
+    header
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v >= 0.0 && *v < 86400.0)
+        .map(|v| Duration::from_secs_f64(v) + Duration::from_millis(250))
+        .unwrap_or_else(|| {
+            Duration::from_secs(2u64.saturating_pow(attempt.min(6) + 1))
+                + Duration::from_millis(jitter)
+        })
+}
+fn extract(result: Response, chunk: &Chunk) -> Vec<Piece> {
+    let offset = chunk.start_seconds;
+    if !result.words.is_empty() {
+        return result
+            .words
+            .into_iter()
+            .filter(|w| {
+                w.start.is_finite()
+                    && w.end.is_finite()
+                    && w.end >= w.start
+                    && (w.start + w.end) / 2.0 >= chunk.trim_seconds
+            })
+            .filter_map(|w| {
+                let text = w.word.trim().to_string();
+                (!text.is_empty()).then_some(Piece {
+                    text,
+                    start: offset + w.start,
+                    end: offset + w.end,
+                })
+            })
+            .collect();
+    }
+    if !result.segments.is_empty() {
+        return result
+            .segments
+            .into_iter()
+            .filter(|s| {
+                s.end >= chunk.trim_seconds && !(s.no_speech_prob > 0.85 && s.avg_logprob < -1.0)
+            })
+            .map(|s| Piece {
+                text: s.text.trim().into(),
+                start: offset + s.start.max(chunk.trim_seconds),
+                end: offset + s.end,
+            })
+            .collect();
+    }
+    // First chunks may legitimately have no timing metadata; overlap requires it.
+    if chunk.trim_seconds == 0.0 && !result.text.trim().is_empty() {
+        vec![Piece {
+            text: result.text.trim().into(),
+            start: offset,
+            end: offset + chunk.duration_seconds,
+        }]
+    } else {
+        vec![]
+    }
+}
+
+pub fn render(pieces: &[Piece]) -> String {
+    let mut out = String::new();
+    let mut words = 0usize;
+    let mut previous_end = 0.0;
+    for piece in pieces {
+        let text = piece.text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        let ends_sentence = out.ends_with(['.', '!', '?', '।']);
+        let paragraph = !out.is_empty()
+            && ((piece.start - previous_end >= 1.5 && words >= 12)
+                || (words >= 70 && ends_sentence)
+                || words >= 120);
+        if paragraph {
+            out.push_str("\n\n");
+            words = 0;
+        } else if !out.is_empty() && !text.starts_with([',', '.', '!', '?', ':', ';']) {
+            out.push(' ');
+        }
+        out.push_str(text);
+        words += text.split_whitespace().count();
+        previous_end = piece.end;
+    }
+    out
+}
+pub fn read_pieces(path: &Path) -> Result<Vec<Piece>> {
+    let mut out = Vec::new();
+    for chunk in store::chunks(path)? {
+        let result = path.join(format!("result-{:04}.json", chunk.index));
+        if result.exists() {
+            out.extend(serde_json::from_slice::<Vec<Piece>>(&fs::read(result)?)?);
+        }
+    }
+    Ok(out)
+}
+pub fn save_result(path: &Path, chunk: &Chunk, pieces: &[Piece]) -> Result<()> {
+    store::json(
+        &path.join(format!("result-{:04}.json", chunk.index)),
+        &pieces,
+    )?;
+    let text = render(&read_pieces(path)?);
+    store::atomic(&path.join("transcript.partial.txt"), text.as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn overlap_uses_timestamps_not_repeated_word_deletion() {
+        let response = Response {
+            text: String::new(),
+            segments: vec![],
+            words: vec![
+                Word {
+                    word: "old".into(),
+                    start: 0.0,
+                    end: 0.5,
+                },
+                Word {
+                    word: "very".into(),
+                    start: 1.0,
+                    end: 1.2,
+                },
+                Word {
+                    word: "very".into(),
+                    start: 1.3,
+                    end: 1.5,
+                },
+                Word {
+                    word: "good.".into(),
+                    start: 1.6,
+                    end: 2.0,
+                },
+            ],
+        };
+        let chunk = Chunk {
+            index: 1,
+            file: String::new(),
+            start_seconds: 44.0,
+            trim_seconds: 1.0,
+            duration_seconds: 46.0,
+            silent: false,
+        };
+        let pieces = extract(response, &chunk);
+        assert_eq!(render(&pieces), "very very good.");
+        assert_eq!(pieces[0].start, 45.0);
+    }
+    #[test]
+    fn cooldown_respects_retry_after_and_rejects_bad_values() {
+        assert!(retry_delay(Some("90"), 0) >= Duration::from_secs(90));
+        assert!(retry_delay(Some("NaN"), 0) < Duration::from_secs(4));
+        assert!(retry_delay(Some("-1"), 0) < Duration::from_secs(4));
+    }
+    #[test]
+    fn long_speech_gets_paragraphs_without_rewriting() {
+        let pieces: Vec<_> = (0..150)
+            .map(|i| Piece {
+                text: if i % 10 == 9 {
+                    "word.".into()
+                } else {
+                    "word".into()
+                },
+                start: i as f64,
+                end: i as f64 + 0.5,
+            })
+            .collect();
+        let text = render(&pieces);
+        assert!(text.contains("\n\n"));
+        assert_eq!(text.split_whitespace().count(), 150);
+    }
+}

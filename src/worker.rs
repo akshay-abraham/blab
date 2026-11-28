@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use crate::{
+    audio,
+    config::{self, Config},
+    desktop,
+    groq::{self, Pool},
+    store,
+};
+use anyhow::{Context, Result, bail};
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    process::{Child, Stdio},
+    sync::{Arc, Mutex, mpsc},
+    thread,
+};
+
+struct Recorder(Child);
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+fn interrupt(child: &Arc<Mutex<Recorder>>) {
+    if let Ok(mut guard) = child.lock() {
+        if guard.0.try_wait().ok().flatten().is_none() {
+            // SAFETY: this child is owned and has not been reaped while the lock is held.
+            unsafe {
+                libc::kill(guard.0.id() as i32, libc::SIGINT);
+            }
+        }
+    }
+}
+pub fn record() -> Result<()> {
+    let cfg = Config::load()?;
+    let runtime = config::runtime_dir()?;
+    store::private_dir(&runtime)?;
+    let _exclusive = store::Lock::acquire(&runtime.join("record.lock"))?;
+    let mut pool = Pool::new(&cfg)?;
+    store::cleanup(&cfg)?;
+    let path = store::session()?;
+    let _session_lock = store::Lock::acquire(&path.join(".lock"))?;
+    match record_inner(&path, &cfg, &mut pool) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = store::state(
+                &path,
+                "needs-retry",
+                0.0,
+                store::chunks(&path).map(|c| c.len()).unwrap_or(0),
+            );
+            store::log("recording incomplete; audio and partial transcript retained");
+            desktop::notify(
+                "Vox · recording saved for recovery",
+                "An audio or API error interrupted transcription. Run vox setup → Recover recordings.",
+                true,
+            );
+            Err(error)
+        }
+    }
+}
+fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
+    let mut native = audio::recording_command(cfg)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("Cannot start PipeWire recorder")?;
+    let stdout = native.stdout.take().context("No recorder output")?;
+    let native = Arc::new(Mutex::new(Recorder(native)));
+    let stop = native.clone();
+    // Closing the private stdin pipe is the release event; it cannot be lost in a startup race.
+    thread::spawn(move || {
+        let mut byte = [0];
+        let _ = std::io::stdin().read(&mut byte);
+        interrupt(&stop);
+    });
+    desktop::notify(
+        "Vox · recording",
+        "Speak while holding Meta+Space. Release to finish.",
+        false,
+    );
+    store::log("recording started");
+    let (tx, rx) = mpsc::channel();
+    let dir = path.to_path_buf();
+    let config = cfg.clone();
+    let stopper = native.clone();
+    let reader = thread::spawn(move || {
+        let result = audio::capture(stdout, &dir, &config, tx);
+        // Closing stdout also stops capture when the storage ceiling or time limit is reached.
+        interrupt(&stopper);
+        result
+    });
+    let mut failed = None;
+    for chunk in rx {
+        // Keep recording to disk after an API failure; retry can resume the journal later.
+        if failed.is_some() {
+            continue;
+        }
+        match pool
+            .transcribe(path, &chunk, cfg)
+            .and_then(|p| groq::save_result(path, &chunk, &p))
+        {
+            Ok(()) => {}
+            Err(error) => {
+                failed = Some(error);
+            }
+        }
+    }
+    let (seconds, count) = reader
+        .join()
+        .map_err(|_| anyhow::anyhow!("Audio worker panicked"))??;
+    let status = native
+        .lock()
+        .map_err(|_| anyhow::anyhow!("Recorder lock failed"))?
+        .0
+        .wait()?;
+    if !status.success() && status.code().is_some_and(|c| c != 0) {
+        bail!("PipeWire recording failed; check microphone availability");
+    }
+    if let Some(error) = failed {
+        return Err(error);
+    }
+    if seconds < 0.15 || count == 0 {
+        store::state(path, "empty", seconds, count)?;
+        desktop::notify(
+            "Vox · too short",
+            "Hold the shortcut while speaking. The clipboard was kept.",
+            false,
+        );
+        return Ok(());
+    }
+    store::state(path, "processing", seconds, count)?;
+    finish(path, seconds, count)
+}
+pub fn retry(path: &Path) -> Result<()> {
+    let cfg = Config::load()?;
+    let root = config::state_dir().join("sessions").canonicalize()?;
+    let path = path.canonicalize()?;
+    if path.parent() != Some(root.as_path()) {
+        bail!("Choose a recording from Vox's sessions directory");
+    }
+    let runtime = config::runtime_dir()?;
+    store::private_dir(&runtime)?;
+    let _exclusive = store::Lock::acquire(&runtime.join("record.lock"))?;
+    let _lock = store::Lock::acquire(&path.join(".lock"))?;
+    let mut pool = Pool::new(&cfg)?;
+    audio::recover_live(&path, &cfg)?;
+    let chunks = store::chunks(&path)?;
+    for chunk in &chunks {
+        if !path
+            .join(format!("result-{:04}.json", chunk.index))
+            .exists()
+        {
+            let pieces = pool.transcribe(&path, chunk, &cfg)?;
+            groq::save_result(&path, chunk, &pieces)?;
+        }
+    }
+    let seconds = chunks
+        .last()
+        .map(|c| c.start_seconds + c.duration_seconds)
+        .unwrap_or(0.0);
+    finish(&path, seconds, chunks.len())
+}
+fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
+    let text = groq::render(&groq::read_pieces(path)?);
+    if text.trim().is_empty() {
+        store::state(path, "silent", seconds, count)?;
+        audio::remove_audio(path)?;
+        desktop::notify("Vox · no speech detected", "The clipboard was kept.", false);
+        return Ok(());
+    }
+    store::atomic(&path.join("transcript.txt"), text.as_bytes())?;
+    store::atomic(&config::state_dir().join("latest.txt"), text.as_bytes())?;
+    desktop::clipboard(&text)?;
+    store::state(path, "complete", seconds, count)?;
+    audio::remove_audio(path)?;
+    let _ = fs::remove_file(path.join("transcript.partial.txt"));
+    store::log(&format!(
+        "recording complete: {:.1}s; {count} chunks",
+        seconds
+    ));
+    desktop::notify(
+        "Vox · copied",
+        "Transcript is ready on the clipboard. Paste wherever you want.",
+        false,
+    );
+    Ok(())
+}
+pub fn sessions() -> Result<Vec<PathBuf>> {
+    let root = config::state_dir().join("sessions");
+    store::private_dir(&root)?;
+    let mut entries: Vec<_> = fs::read_dir(root)?
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect();
+    entries.sort();
+    entries.reverse();
+    Ok(entries)
+}
