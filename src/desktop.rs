@@ -40,7 +40,7 @@ pub fn install() -> Result<()> {
         include_bytes!("../assets/blab.svg"),
     )?;
     let desktop = format!(
-        "[Desktop Entry]\nType=Application\nName=Blab\nComment=Hold to speak. Release to copy.\nExec=\"{}\" setup\nIcon=io.github.blab.Dictation\nTerminal=true\nCategories=AudioVideo;Audio;\nStartupNotify=false\n",
+        "[Desktop Entry]\nType=Application\nName=Blab\nComment=Hold to speak. Release to copy.\nExec=\"{}\"\nIcon=io.github.blab.Dictation\nTerminal=true\nCategories=AudioVideo;Audio;\nStartupNotify=false\n",
         quoted.replace('$', "\\$").replace('`', "\\`")
     );
     store::atomic(
@@ -102,6 +102,44 @@ pub fn clipboard(text: &str) -> Result<()> {
         bail!("Clipboard unavailable; transcript saved on disk");
     }
     Ok(())
+}
+/// Clipboard delivery already succeeded. Never make paste a condition of success.
+/// Uses an existing ydotool installation; never grants input-device access.
+pub fn try_paste() {
+    // The listener knows whether the screen is locked or the shortcut still held.
+    // If it is unavailable, fail closed and keep clipboard delivery as the result.
+    if !control("can-paste").is_ok_and(|reply| reply == "yes") {
+        return;
+    }
+    let Ok(mut child) = std::process::Command::new("ydotool")
+        .args(["key", "--key-delay=12", "29:1", "47:1", "47:0", "29:0"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return;
+    };
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    store::log("automatic paste unavailable; transcript remains on clipboard");
+                }
+                return;
+            }
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                store::log("automatic paste timed out; transcript remains on clipboard");
+                return;
+            }
+        }
+    }
 }
 pub fn control(action: &str) -> Result<String> {
     let mut socket = UnixStream::connect(config::runtime_dir()?.join("control.sock"))
@@ -207,32 +245,48 @@ async fn run(cfg: Config) -> Result<()> {
     )
     .await?;
     let mut locked = screensaver.receive_signal("ActiveChanged").await?;
+    let mut screen_locked = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        screensaver.call::<_, _, bool>("GetActive", &()),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .unwrap_or(true);
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut active: Option<Active> = None;
     let mut held = false;
+    let mut release_deadline = None;
     loop {
         tokio::select! {
             event=pressed.next()=>{
                 let Some(event)=event else {break;};
-                if event.session_handle().as_str()!=session_path || event.shortcut_id()!=shortcut_id || held {continue;}
+                if event.session_handle().as_str()!=session_path || event.shortcut_id()!=shortcut_id || held || screen_locked {continue;}
                 held=true;
+                if release_deadline.take().is_some() && active.as_ref().is_some_and(|(_,input)|input.is_some()) {continue;}
                 if start(&mut active)?=="busy" {notify("Blab · one thought at a time","Finishing your last take. Watch for the ready notification.",false);}
             }
             event=released.next()=>{
                 let Some(event)=event else {break;};
                 if event.session_handle().as_str()==session_path && event.shortcut_id()==shortcut_id {
-                    held=false;stop(&mut active);
+                    held=false;release_deadline=Some(tokio::time::Instant::now()+std::time::Duration::from_millis(150));
                 }
             }
+            _=async {match release_deadline {Some(deadline)=>tokio::time::sleep_until(deadline).await,None=>std::future::pending().await}}=>{
+                release_deadline=None;
+                stop(&mut active);
+            }
             event=locked.next()=>{
-                if let Some(event)=event && event.body().deserialize::<bool>().unwrap_or(false) {held=false;stop(&mut active);}
+                let Some(event)=event else {store::log("screen lock subscription closed");break;};
+                screen_locked=event.body().deserialize::<bool>().unwrap_or(true);
+                if screen_locked {held=false;release_deadline=None;stop(&mut active);}
             }
             _=closed.next()=>{store::log("shortcut session closed");break;}
             _=term.recv()=>{break;}
             _=tokio::signal::ctrl_c()=>{break;}
             finished=async {match active.as_mut(){Some((child,_))=>child.wait().await,None=>std::future::pending().await}}=>{
                 if finished.is_err(){store::log("worker wait failed");}
-                active=None;
+                active=None;release_deadline=None;
             }
             incoming=socket.accept()=>{
                 let (mut client,_)=incoming?;
@@ -240,8 +294,9 @@ async fn run(cfg: Config) -> Result<()> {
                 // A stalled local client must not block shortcut releases.
                 if let Ok(Ok(n))=tokio::time::timeout(std::time::Duration::from_millis(50),client.read(&mut request)).await {
                     let reply=match std::str::from_utf8(&request[..n]).unwrap_or("").trim() {
-                        "start"=>start(&mut active)?,
-                        "stop"=>stop(&mut active),
+                        "start"=>if screen_locked {"locked"} else {start(&mut active)?},
+                        "can-paste"=>if !screen_locked && !held {"yes"}else{"no"},
+                        "stop"=>{release_deadline=None;stop(&mut active)},
                         "status"=>match &active {Some((_,Some(_)))=>"recording",Some(_)=>"processing",None=>"idle"},
                         _=>"unknown command",
                     };

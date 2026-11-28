@@ -1,12 +1,21 @@
 # Changelog
 
+## 0.1.1: 2026-11-28
+
+- Open the control center with `blab`; run guided onboarding with `blab setup`.
+- Clean native terminal layout, arrow navigation, editable input cursors, and quieter navigation hints.
+- Dependency suggestions for Fedora and Arch, with copy-command-and-exit guidance.
+- 150 ms key-release grace; clipboard-first best-effort automatic paste through an existing ydotool helper.
+- Restore the loosewire squircle and use a PNG with transparent outer corners for the README.
+- Expand CI with Rust minimum-version and package checks; add version-tag releases, checksummed archives, and optional trusted publishing.
+
 ## 0.1.0: 2026-11-28
 
 - Initial GPLv3 Rust implementation for Fedora KDE Wayland.
 - Hold shortcut, PipeWire recording, chunked Groq Whisper transcription, clipboard delivery, and notifications.
 - Random per-request API-key selection, independent cooldowns and failover.
 - Incremental recovery journals, private storage, rotating logs, and session cleanup.
-- Ratatui setup for the API pool, settings, diagnostics, and recovery.
+- Ratatui setup for API keys, settings, diagnostics, and recovery.
 - Original SVG logo; explicit disclosure of AI-assisted / vibe-coded development.
 - Pause-aware 25-second chunk targets, fast capture startup, and measured idle listener usage.
 - Real terminal regression checks for resizing, hidden credentials, and clean exit.

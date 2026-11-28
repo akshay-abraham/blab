@@ -13,11 +13,15 @@ Useful commands: `blab version`, `blab doctor`, and `blab status`. Do not includ
 
 ## Setup and basic dictation
 
-- [ ] First run asks for the hold shortcut.
+- [ ] First run guides desktop checks, hold shortcut, API key, and startup.
+- [ ] Arrow navigation works; `blab` opens the control center after onboarding.
+- [ ] Missing-tool hints can be copied before exit, or printed when clipboard support is absent.
 - [ ] Below 80×24, resize guidance appears and setup recovers after resizing.
 - [ ] API-key input stays hidden and Ctrl+C restores the terminal.
 - [ ] Hold starts capture, release stops it, and the microphone closes afterward.
 - [ ] Ready notification arrives after text is available on the clipboard.
+- [ ] Re-press within 150 ms continues recording; a longer release ends it.
+- [ ] An unavailable paste helper leaves the clipboard intact; test automatic paste separately where the helper is installed.
 - [ ] Manual paste preserves Unicode, punctuation, and paragraphs.
 - [ ] Worker exits after processing; listener remains quiet at idle.
 

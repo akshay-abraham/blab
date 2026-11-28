@@ -29,6 +29,7 @@ use std::{sync::mpsc, time::Duration};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
+    Onboarding,
     Home,
     Pool,
     Settings,
@@ -53,6 +54,7 @@ struct Input {
     label: String,
     value: String,
     hidden: bool,
+    cursor: usize,
 }
 struct App {
     cfg: Config,
@@ -64,21 +66,43 @@ struct App {
     health: Vec<String>,
     sessions: Vec<PathBuf>,
     busy: bool,
+    history: Vec<(Page, usize)>,
+    onboarding_step: usize,
+    install_command: Option<String>,
 }
 enum Task {
     Report(Vec<String>),
 }
 impl App {
+    fn go(&mut self, page: Page) {
+        if self.page != page {
+            self.history.push((self.page, self.selected));
+            self.page = page;
+            self.selected = 0;
+        }
+    }
+    fn back(&mut self) {
+        if self.page == Page::Onboarding && self.onboarding_step > 0 {
+            self.onboarding_step -= 1;
+            return;
+        }
+        let (page, selected) = self.history.pop().unwrap_or((Page::Home, 0));
+        self.page = page;
+        self.selected = selected;
+    }
     fn input(&mut self, field: Field, label: &str, value: String, hidden: bool) {
+        let cursor = value.len();
         self.input = Some(Input {
             field,
             label: label.into(),
             value,
             hidden,
+            cursor,
         });
     }
     fn rows(&self) -> Vec<String> {
         match self.page {
+            Page::Onboarding => vec![],
             Page::Home => vec![
                 "API keys                  Add / remove / import / health".into(),
                 "Settings                  Shortcut / microphone / limits".into(),
@@ -191,7 +215,6 @@ impl App {
                 }
                 cfg.shortcut = value;
                 config::portal_trigger(&cfg.shortcut)?;
-                cfg.setup_complete = true;
             }
             Field::Microphone => cfg.microphone = (!value.is_empty()).then_some(value),
             Field::Chunk => {
@@ -228,7 +251,7 @@ impl App {
         Ok(())
     }
 }
-fn tui(cfg: Config) -> Result<()> {
+fn tui(cfg: Config, onboarding: bool) -> Result<()> {
     let mut terminal = ratatui::init();
     execute!(io::stdout(), EnableBracketedPaste)?;
     struct Restore;
@@ -240,28 +263,27 @@ fn tui(cfg: Config) -> Result<()> {
     }
     let _restore = Restore;
     let initial_checks = doctor_lines();
-    let initial_issue = initial_checks.iter().any(|l| !l.starts_with("OK"));
+    let initial_issue = has_issues(&initial_checks);
     let mut app = App {
         cfg,
         page: Page::Home,
         selected: 0,
         input: None,
-        status: "Hold Meta+Space to speak. Release to copy. No automatic typing.".into(),
+        status: "Clipboard first. Automatic paste when available. Your text stays saved.".into(),
         report: initial_checks,
         health: vec![],
         sessions: vec![],
         busy: false,
+        history: vec![],
+        onboarding_step: 0,
+        install_command: None,
     };
-    if !app.cfg.setup_complete {
-        app.input(
-            Field::Shortcut,
-            "Choose your HOLD shortcut (for example Meta+Space)",
-            app.cfg.shortcut.clone(),
-            false,
-        );
-        app.status = "First run: choose the shortcut you want to hold while speaking.".into();
+    if onboarding || !app.cfg.setup_complete {
+        app.page = Page::Onboarding;
+        app.status = "Welcome. A shortcut, a key, and you're ready to speak.".into();
     }
     if initial_issue {
+        app.install_command = suggested_install(&app.report);
         app.status =
             "Some prerequisites need attention. Open Check setup before starting Blab.".into();
     }
@@ -279,10 +301,10 @@ fn tui(cfg: Config) -> Result<()> {
             match task {
                 Task::Report(lines) => {
                     app.busy = false;
+                    app.install_command = suggested_install(&lines);
                     app.report = lines;
-                    app.page = Page::Report;
-                    app.selected = 0;
-                    app.status = "Finished. Esc returns to the main menu.".into();
+                    app.go(Page::Report);
+                    app.status = "Finished. Left arrow or Esc goes back.".into();
                 }
             }
         }
@@ -303,7 +325,8 @@ fn tui(cfg: Config) -> Result<()> {
                     .filter(|c| !c.is_control())
                     .take(4096 - input.value.len().min(4096))
                 {
-                    input.value.push(ch);
+                    input.value.insert(input.cursor, ch);
+                    input.cursor += ch.len_utf8();
                 }
             }
             continue;
@@ -328,17 +351,64 @@ fn tui(cfg: Config) -> Result<()> {
             match key.code {
                 KeyCode::Esc => {}
                 KeyCode::Enter => {
-                    if let Err(error) = app.submit(input) {
-                        app.status = error.to_string();
+                    match app.submit(input) {
+                        Err(error) => app.status = error.to_string(),
+                        Ok(()) => {
+                            if app.page == Page::Onboarding {
+                                app.onboarding_step += 1;
+                            }
+                        }
                     }
                     continue;
                 }
+                KeyCode::Left => {
+                    input.cursor = input.value[..input.cursor]
+                        .char_indices()
+                        .next_back()
+                        .map(|(i, _)| i)
+                        .unwrap_or(0);
+                    app.input = Some(input);
+                }
+                KeyCode::Right => {
+                    if let Some(ch) = input.value[input.cursor..].chars().next() {
+                        input.cursor += ch.len_utf8();
+                    }
+                    app.input = Some(input);
+                }
+                KeyCode::Home => {
+                    input.cursor = 0;
+                    app.input = Some(input);
+                }
+                KeyCode::End => {
+                    input.cursor = input.value.len();
+                    app.input = Some(input);
+                }
                 KeyCode::Backspace => {
-                    input.value.pop();
+                    let previous = input.value[..input.cursor]
+                        .char_indices()
+                        .next_back()
+                        .map(|(i, _)| i)
+                        .unwrap_or(0);
+                    input.value.replace_range(previous..input.cursor, "");
+                    input.cursor = previous;
+                    app.input = Some(input);
+                }
+                KeyCode::Delete => {
+                    if let Some(ch) = input.value[input.cursor..].chars().next() {
+                        input
+                            .value
+                            .replace_range(input.cursor..input.cursor + ch.len_utf8(), "");
+                    }
+                    app.input = Some(input);
+                }
+                KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    input.value.clear();
+                    input.cursor = 0;
                     app.input = Some(input);
                 }
                 KeyCode::Char(ch) if !ch.is_control() && input.value.len() < 4096 => {
-                    input.value.push(ch);
+                    input.value.insert(input.cursor, ch);
+                    input.cursor += ch.len_utf8();
                     app.input = Some(input);
                 }
                 _ => {
@@ -347,24 +417,43 @@ fn tui(cfg: Config) -> Result<()> {
             }
             continue;
         }
+        if key.code == KeyCode::Char('c') && app.page == Page::Report {
+            if let Some(command) = &app.install_command {
+                match crate::desktop::clipboard(command) {
+                    Ok(()) => break,
+                    Err(_) => app.status =
+                        "Clipboard unavailable. q exits and prints the command for manual copying."
+                            .into(),
+                }
+            }
+            continue;
+        }
         match key.code {
             KeyCode::Char('q') if !app.busy => break,
-            KeyCode::Esc => {
-                app.page = Page::Home;
-                app.selected = 0;
-            }
+            KeyCode::Esc | KeyCode::Left => app.back(),
             KeyCode::Down | KeyCode::Char('j') => {
                 app.selected = (app.selected + 1).min(app.rows().len().saturating_sub(1))
             }
             KeyCode::Up | KeyCode::Char('k') => app.selected = app.selected.saturating_sub(1),
             _ => {
-                if let Err(error) = action(&mut app, key.code, &tx) {
+                let code = if key.code == KeyCode::Right {
+                    KeyCode::Enter
+                } else {
+                    key.code
+                };
+                if let Err(error) = action(&mut app, code, &tx) {
                     app.status = error.to_string();
                 }
             }
         }
     }
     save(&app.cfg)?;
+    drop(_restore);
+    if let Some(command) = &app.install_command {
+        println!(
+            "Suggested install command: review it for your distribution and version.\n\n{command}\n\nAfter installing, run: blab setup"
+        );
+    }
     Ok(())
 }
 fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
@@ -373,78 +462,114 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
         return Ok(());
     }
     match app.page {
-        Page::Home if key == KeyCode::Enter => {
-            match app.selected {
-                0 => app.page = Page::Pool,
-                1 => app.page = Page::Settings,
-                2 => {
-                    app.sessions = worker::sessions()?;
-                    app.page = Page::Recovery;
+        Page::Onboarding if key == KeyCode::Enter => match app.onboarding_step {
+            0 => {
+                let checks = doctor_lines();
+                if has_issues(&checks) {
+                    app.install_command = suggested_install(&checks);
+                    app.report = checks;
+                    app.go(Page::Report);
+                } else {
+                    app.onboarding_step = 1;
                 }
-                3 => {
-                    app.report = doctor_lines();
-                    app.page = Page::Report;
+            }
+            1 => app.input(
+                Field::Shortcut,
+                "Choose your HOLD shortcut (for example Meta+Space)",
+                app.cfg.shortcut.clone(),
+                false,
+            ),
+            2 => {
+                if app.cfg.keys().is_ok() {
+                    app.onboarding_step = 3;
+                } else {
+                    app.input(
+                        Field::AddKey,
+                        "Add Groq API key (hidden)",
+                        String::new(),
+                        true,
+                    );
                 }
-                4 | 5 => {
-                    let start = app.selected == 4;
+            }
+            _ => {
+                app.cfg.keys()?;
+                app.cfg.setup_complete = true;
+                save(&app.cfg)?;
+                app.history.clear();
+                app.page = Page::Home;
+                app.selected = 4;
+                action(app, KeyCode::Enter, tx)?;
+            }
+        },
+        Page::Home if key == KeyCode::Enter => match app.selected {
+            0 => app.go(Page::Pool),
+            1 => app.go(Page::Settings),
+            2 => {
+                app.sessions = worker::sessions()?;
+                app.go(Page::Recovery);
+            }
+            3 => {
+                app.report = doctor_lines();
+                app.install_command = suggested_install(&app.report);
+                app.go(Page::Report);
+            }
+            4 | 5 => {
+                let start = app.selected == 4;
+                if start {
+                    app.cfg.keys()?;
+                    save(&app.cfg)?;
+                }
+                let tx = tx.clone();
+                app.busy = true;
+                app.status = if start {
+                    "Starting listener. Confirm KDE's shortcut dialog if shown."
+                } else {
+                    "Stopping listener…"
+                }
+                .into();
+                std::thread::spawn(move || {
                     if start {
-                        app.cfg.keys()?;
-                        save(&app.cfg)?;
-                    }
-                    let tx = tx.clone();
-                    app.busy = true;
-                    app.status = if start {
-                        "Starting listener. Confirm KDE's shortcut dialog if shown."
-                    } else {
-                        "Stopping listener…"
-                    }
-                    .into();
-                    std::thread::spawn(move || {
-                        if start {
-                            let checks = doctor_lines();
-                            if checks.iter().any(|l| !l.starts_with("OK")) {
-                                let _ = tx.send(Task::Report(checks));
-                                return;
-                            }
-                        }
-                        if start && let Err(error) = crate::desktop::install() {
-                            let _ = tx.send(Task::Report(vec![format!("Setup failed: {error:#}")]));
+                        let checks = doctor_lines();
+                        if has_issues(&checks) {
+                            let _ = tx.send(Task::Report(checks));
                             return;
                         }
-                        let args = if start {
-                            vec!["--user", "enable", "blab.service"]
+                    }
+                    if start && let Err(error) = crate::desktop::install() {
+                        let _ = tx.send(Task::Report(vec![format!("Setup failed: {error:#}")]));
+                        return;
+                    }
+                    let args = if start {
+                        vec!["--user", "enable", "blab.service"]
+                    } else {
+                        vec!["--user", "disable", "--now", "blab.service"]
+                    };
+                    let result = Command::new("systemctl").args(args).output();
+                    let mut lines = match result {
+                        Ok(r) => vec![if r.status.success() {
+                            "Service settings updated.".into()
                         } else {
-                            vec!["--user", "disable", "--now", "blab.service"]
-                        };
-                        let result = Command::new("systemctl").args(args).output();
-                        let mut lines = match result {
-                            Ok(r) => vec![if r.status.success() {
-                                "Service settings updated.".into()
-                            } else {
-                                String::from_utf8_lossy(&r.stderr).into_owned()
-                            }],
-                            Err(e) => vec![e.to_string()],
-                        };
-                        if start {
-                            match Command::new("systemctl")
-                                .args(["--user", "restart", "blab.service"])
-                                .output()
-                            {
-                                Ok(r) if r.status.success() => lines
-                                    .push("Listener started. Hold Meta+Space to record.".into()),
-                                Ok(r) => {
-                                    lines.push(String::from_utf8_lossy(&r.stderr).into_owned())
-                                }
-                                Err(e) => lines.push(e.to_string()),
+                            String::from_utf8_lossy(&r.stderr).into_owned()
+                        }],
+                        Err(e) => vec![e.to_string()],
+                    };
+                    if start {
+                        match Command::new("systemctl")
+                            .args(["--user", "restart", "blab.service"])
+                            .output()
+                        {
+                            Ok(r) if r.status.success() => {
+                                lines.push("Listener started. Hold Meta+Space to record.".into())
                             }
+                            Ok(r) => lines.push(String::from_utf8_lossy(&r.stderr).into_owned()),
+                            Err(e) => lines.push(e.to_string()),
                         }
-                        let _ = tx.send(Task::Report(lines));
-                    });
-                }
-                _ => {}
+                    }
+                    let _ = tx.send(Task::Report(lines));
+                });
             }
-            app.selected = 0;
-        }
+            _ => {}
+        },
         Page::Pool => match key {
             KeyCode::Char('a') => app.input(
                 Field::AddKey,
@@ -454,7 +579,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
             ),
             KeyCode::Char('i') => app.input(
                 Field::Import,
-                "Import env file — replaces the saved keys; source kept",
+                "Import env file: replaces the saved keys; source kept",
                 String::new(),
                 false,
             ),
@@ -552,100 +677,148 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
     Ok(())
 }
 fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
+    let accent = Color::Rgb(224, 122, 63);
+    let muted = Color::Gray;
     terminal.draw(|frame| {
-        let area=frame.area();
-        if area.width<80||area.height<24 {
-            let text=format!("\nBlab needs a little elbow room.\n\nResize your terminal to at least 80 columns × 24 rows.\nCurrent size: {} × {}\n\nSetup resumes automatically. q or Ctrl+C exits.",area.width,area.height);
-            frame.render_widget(Paragraph::new(text).centered().wrap(Wrap{trim:false}).block(Block::default().borders(Borders::ALL).title("Resize terminal")),area);return;
+        let area = frame.area();
+        if area.width < 80 || area.height < 24 {
+            let text = format!("\nBlab needs a little elbow room.\n\nResize your terminal to at least 80 columns × 24 rows.\nCurrent size: {} × {}\n\nYour place is saved. q or Ctrl+C exits.", area.width, area.height);
+            frame.render_widget(Paragraph::new(text).centered().wrap(Wrap {trim:false}).block(Block::bordered().title("Resize terminal")), area);
+            return;
         }
-        let areas = Layout::vertical([
-            Constraint::Length(4),
-            Constraint::Min(4),
-            Constraint::Length(4),
-        ])
-        .split(frame.area());
-        let header = Paragraph::new(vec![
-            Line::from(vec![
-                Span::styled(
-                    " Blab ",
-                    Style::default()
-                        .fg(Color::Rgb(224, 122, 63))
-                        .bold(),
-                ),
-                Span::raw("  Hold to speak. Release to copy."),
-            ]),
-            Line::from("GPLv3 · AI-assisted / vibe coded with Codex · Linux / Wayland"),
-        ])
-        .block(Block::default().borders(Borders::BOTTOM));
+        let areas = Layout::vertical([Constraint::Length(3), Constraint::Min(8), Constraint::Length(4)]).split(area);
+        let header = Paragraph::new(Line::from(vec![
+            Span::styled(" Blab ", Style::default().fg(accent).bold()),
+            Span::styled("  Your mouth just got a keybinding.", Style::default().fg(muted)),
+        ])).block(Block::default().borders(Borders::BOTTOM).border_style(Style::default().fg(Color::DarkGray)));
         frame.render_widget(header, areas[0]);
-        let title = match app.page {
-            Page::Home => "Setup",
-            Page::Pool => "API keys · a add · i import · d remove · h health · r reset cooldowns",
-            Page::Settings => "Settings · Enter to edit",
-            Page::Recovery => "Recordings · Enter to retry or copy",
-            Page::Report => "Results",
-        };
-        let rows = app.rows();
-        let empty = rows.is_empty();
-        let items: Vec<_> = rows.into_iter().map(ListItem::new).collect();
-        let list = List::new(items)
-            .block(Block::default().borders(Borders::ALL).title(title))
-            .highlight_style(
-                Style::default()
-                    .bg(Color::DarkGray)
-                    .fg(Color::Rgb(224, 122, 63))
-                    .bold(),
-            )
-            .highlight_symbol("› ");
-        let mut state = ListState::default().with_selected((!empty).then_some(app.selected));
-        frame.render_stateful_widget(list, areas[1], &mut state);
-        if empty {
-            frame.render_widget(
-                Paragraph::new("No entries yet.").style(Style::default().fg(Color::DarkGray)),
-                Rect {
-                    x: areas[1].x + 3,
-                    y: areas[1].y + 2,
-                    width: areas[1].width.saturating_sub(6),
-                    height: 1,
-                },
-            );
+        if app.page == Page::Onboarding {
+            let (title, detail, action) = match app.onboarding_step {
+                0 => ("A keyboard for your voice", "Hold a shortcut. Say the thing. Release.\nBlab saves your words, copies them, and tries to paste.\n\nFirst, let's check this desktop. Then choose your shortcut\nand add a Groq API key. Audio is sent to Groq for transcription.", "Check this desktop".to_string()),
+                1 => ("Make it your shortcut", "Choose a combination you can comfortably hold while speaking.\nKDE will ask you to approve it when the listener starts.", format!("Choose shortcut: {}", app.cfg.shortcut)),
+                2 => ("Give your voice somewhere to go", "Blab uses Groq Whisper. Your API key stays in a private local file.\nYou can add, remove, or check keys later from the control center.", if app.cfg.keys().is_ok() {"Use saved API keys".into()} else {"Add a Groq API key".into()}),
+                _ => ("You're ready to yap", "The tiny shortcut listener can start at login.\nThe microphone and transcription worker run only when needed.\n\nYour transcript is saved before clipboard delivery.\nIf automatic paste is unavailable, Ctrl+V is always your next move.", format!("Start Blab with {}", app.cfg.shortcut)),
+            };
+            let mut lines = vec![
+                Line::from(format!("Step {} of 4", app.onboarding_step+1)).fg(muted),
+                Line::from(""), Line::from(title).fg(accent).bold(), Line::from(""),
+            ];
+            lines.extend(detail.lines().map(Line::from));
+            lines.push(Line::from(""));
+            lines.push(Line::from(format!("→  {action}")).fg(accent));
+            let block = Block::bordered().title(" Welcome to Blab ").border_style(Style::default().fg(Color::DarkGray));
+            let inner = block.inner(areas[1]);
+            frame.render_widget(block, areas[1]);
+            frame.render_widget(Paragraph::new(lines).wrap(Wrap {trim:false}), Rect {x:inner.x+2, y:inner.y+1, width:inner.width.saturating_sub(4),height:inner.height.saturating_sub(2)});
+        } else {
+            let title = match app.page {
+                Page::Home => " Control center ",
+                Page::Pool => " API keys ",
+                Page::Settings => " Settings ",
+                Page::Recovery => " Recordings ",
+                _ => " Results ",
+            };
+            let rows = app.rows();
+            let empty = rows.is_empty();
+            let items:Vec<_> = rows.into_iter().map(|row| {
+                let color = if row.starts_with("OK") {Color::Green} else if row.starts_with("MISSING") || row.starts_with("CHECK") {Color::Yellow} else {Color::Reset};
+                ListItem::new(row).style(Style::default().fg(color))
+            }).collect();
+            let list = List::new(items).block(Block::bordered().title(title).border_style(Style::default().fg(Color::DarkGray)))
+                .highlight_style(Style::default().fg(accent).bold()).highlight_symbol(" › ");
+            let mut state = ListState::default().with_selected((!empty).then_some(app.selected));
+            frame.render_stateful_widget(list, areas[1], &mut state);
+            if empty { frame.render_widget(Paragraph::new("No entries yet.").fg(muted), Rect {x:areas[1].x+3,y:areas[1].y+2,width:areas[1].width.saturating_sub(6),height:1}); }
         }
+        let page_help = match app.page {
+            Page::Pool => "a add · i import · d remove · h health · r reset cooldowns",
+            Page::Settings => "→ or Enter edit · ← or Esc back",
+            Page::Recovery => "→ or Enter recover or copy · ← or Esc back",
+            Page::Report if app.install_command.is_some() => "c copy suggested install command and exit · q exit and show command",
+            Page::Onboarding => "→ or Enter continue · ← or Esc back",
+            _ => "↑ ↓ choose · → or Enter open · ← or Esc back",
+        };
         let footer = Paragraph::new(vec![
             Line::from(app.status.as_str()),
-            Line::from("↑/↓ navigate · Enter select · Esc back · q quit · Ctrl+C exit"),
-        ])
-        .wrap(Wrap { trim: false })
-        .block(Block::default().borders(Borders::TOP));
+            Line::from(vec![Span::styled(page_help,Style::default().fg(muted)),Span::styled(" · q quit",Style::default().fg(Color::DarkGray))]),
+        ]).wrap(Wrap{trim:false}).block(Block::default().borders(Borders::TOP).border_style(Style::default().fg(Color::DarkGray)));
         frame.render_widget(footer, areas[2]);
         if let Some(input) = &app.input {
-            let width = frame.area().width.saturating_sub(4).min(90);
-            let height = 7.min(frame.area().height);
-            let popup = Rect {
-                x: frame.area().width.saturating_sub(width) / 2,
-                y: frame.area().height.saturating_sub(height) / 2,
-                width,
-                height,
-            };
-            frame.render_widget(Clear, popup);
-            let value = if input.hidden {
-                "•".repeat(input.value.chars().count().min(60))
-            } else {
-                input.value.clone()
-            };
-            frame.render_widget(
-                Paragraph::new(vec![
-                    Line::from(input.label.as_str()).fg(Color::Rgb(224, 122, 63)),
-                    Line::from(""),
-                    Line::from(value),
-                    Line::from("Enter saves · Esc cancels"),
-                ])
-                .wrap(Wrap { trim: false })
-                .block(Block::default().borders(Borders::ALL).title("Edit")),
-                popup,
-            );
+            let width=area.width.saturating_sub(4).min(90);
+            let popup=Rect{x:(area.width-width)/2,y:(area.height-8)/2,width,height:8};
+            frame.render_widget(Clear,popup);
+            let available=width.saturating_sub(5) as usize;
+            let before = &input.value[..input.cursor];
+            let skipped=before.chars().count().saturating_sub(available/2);
+            let visible:String=input.value.chars().skip(skipped).take(available).map(|ch|if input.hidden {'•'}else{ch}).collect();
+            let prefix:String=before.chars().skip(skipped).map(|ch|if input.hidden {'•'}else{ch}).collect();
+            frame.render_widget(Paragraph::new(vec![Line::from(input.label.as_str()).fg(accent),Line::from(""),Line::from(visible),Line::from(""),Line::from("← → move cursor · Enter save · Esc cancel").fg(muted)])
+                .block(Block::bordered().title(" Edit ").border_style(Style::default().fg(accent))),popup);
+            let cursor=Line::from(prefix).width().min(available) as u16;
+            frame.set_cursor_position((popup.x+1+cursor,popup.y+3));
         }
     })?;
     Ok(())
+}
+fn has_issues(lines: &[String]) -> bool {
+    lines
+        .iter()
+        .any(|line| line.starts_with("MISSING") || line.starts_with("CHECK"))
+}
+/// Setup only: package hints never run a shell or install anything.
+fn suggested_install(lines: &[String]) -> Option<String> {
+    let release = fs::read_to_string("/etc/os-release").ok()?;
+    install_for(&release, lines)
+}
+fn install_for(release: &str, lines: &[String]) -> Option<String> {
+    let ids: Vec<_> = release
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .filter(|(k, _)| *k == "ID" || *k == "ID_LIKE")
+        .flat_map(|(_, v)| v.trim_matches('"').split_whitespace())
+        .collect();
+    let missing = |tool: &str| {
+        lines
+            .iter()
+            .any(|l| l.starts_with("MISSING") && l.contains(tool))
+    };
+    let fedora = ids.contains(&"fedora");
+    let arch = ids.contains(&"arch");
+    if !fedora && !arch {
+        return None;
+    }
+    let mut packages = Vec::new();
+    if missing("pw-record") {
+        packages.push(if fedora {
+            "pipewire-utils"
+        } else {
+            "pipewire-audio"
+        });
+    }
+    if missing("wl-copy") {
+        packages.push("wl-clipboard");
+    }
+    if missing("notify-send") {
+        packages.push("libnotify");
+    }
+    if missing("wpctl") {
+        packages.push("wireplumber");
+    }
+    if missing("Global Shortcuts portal") {
+        packages.push("xdg-desktop-portal-kde");
+    }
+    if packages.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{} {}",
+        if fedora {
+            "sudo dnf install"
+        } else {
+            "sudo pacman -S --needed"
+        },
+        packages.join(" ")
+    ))
 }
 fn doctor_lines() -> Vec<String> {
     let mut lines = vec![];
@@ -689,6 +862,10 @@ fn doctor_lines() -> Vec<String> {
         "{}  Global Shortcuts portal",
         if portal { "OK" } else { "MISSING" }
     ));
+    if let Some(command) = suggested_install(&lines) {
+        lines.push("Suggested install command: review for your distribution and version.".into());
+        lines.push(command);
+    }
     lines
 }
 
@@ -750,7 +927,7 @@ fn write_keys(cfg: &Config, values: &[String]) -> Result<()> {
     let _ = fs::remove_file(config::state_dir().join("pool.json"));
     Ok(())
 }
-pub fn run(args: &[String]) -> Result<()> {
+pub fn run(args: &[String], onboarding: bool) -> Result<()> {
     let cfg = Config::load()?;
     store::private_dir(&config::state_dir())?;
     store::private_dir(&config::config_dir())?;
@@ -777,7 +954,7 @@ pub fn run(args: &[String]) -> Result<()> {
         bail!("Run blab setup in a terminal");
     }
     save(&cfg)?;
-    tui(cfg)
+    tui(cfg, onboarding)
 }
 
 pub fn doctor() -> Result<()> {
@@ -785,10 +962,38 @@ pub fn doctor() -> Result<()> {
     for line in &checks {
         println!("{line}");
     }
-    if checks.iter().any(|l| !l.starts_with("OK")) {
+    if has_issues(&checks) {
         bail!(
-            "Missing desktop prerequisites. Install your desktop portal and PipeWire tools. Fedora KDE packages: pipewire-utils wireplumber wl-clipboard libnotify xdg-desktop-portal-kde"
+            "Desktop prerequisites need attention. Run blab setup for guidance; no packages were installed."
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn install_hints_only_name_missing_packages() {
+        let missing = vec![
+            "MISSING  wl-copy".into(),
+            "OK  pw-record".into(),
+            "MISSING  notify-send".into(),
+        ];
+        assert_eq!(
+            install_for("ID=fedora\n", &missing).as_deref(),
+            Some("sudo dnf install wl-clipboard libnotify")
+        );
+        assert_eq!(
+            install_for("ID=endeavouros\nID_LIKE=\"arch\"\n", &missing).as_deref(),
+            Some("sudo pacman -S --needed wl-clipboard libnotify")
+        );
+        assert!(install_for("ID=unknown\n", &missing).is_none());
+        assert!(install_for("ID=fedora\n", &["CHECK microphone not available".into()]).is_none());
+        assert!(!has_issues(&[
+            "OK microphone".into(),
+            "Suggested install command".into()
+        ]));
+    }
 }

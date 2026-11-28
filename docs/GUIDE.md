@@ -4,7 +4,7 @@
 
 **Hold to speak. Release to copy.**
 
-A small Rust dictation app for Fedora KDE Plasma on Wayland. Hold **Meta+Space**, speak, then release. Blab finishes transcribing with Groq Whisper, saves the text, copies it to your clipboard, and sends a desktop notification. You choose where to paste.
+A small Rust dictation app for Fedora KDE Plasma on Wayland. Hold **Meta+Space**, speak, then release. Blab finishes transcribing with Groq Whisper, saves the text, copies it to your clipboard, and sends a desktop notification. It then attempts automatic paste through an existing, working `ydotool` installation. Clipboard delivery remains the primary result.
 
 Blab is **AI-assisted and vibe coded with OpenAI Codex**, with direction and review from its human author. Treat this as an early project: the tests and documented limits matter more than claims about speed or reliability. Contributions, independent review, and reproducible measurements are welcome.
 
@@ -33,7 +33,7 @@ cargo install --path . --locked
 blab setup
 ```
 
-In setup, add a key or import an env file, then select **Start / restart Blab**. KDE may ask you to confirm the hold shortcut the first time. The listener starts with your graphical session after it is enabled.
+Follow onboarding: check prerequisites, choose your hold shortcut, add a key, then start Blab. Open `blab` afterward for the everyday control center. KDE may ask you to confirm the hold shortcut the first time. The listener starts with your graphical session after it is enabled.
 
 Installation writes the release binary, desktop launcher, icon, and user service under your home directory. No root privileges are needed. To stop and disable it:
 
@@ -41,9 +41,23 @@ Installation writes the release binary, desktop launcher, icon, and user service
 systemctl --user disable --now blab.service
 ```
 
+## Navigation and prerequisites
+
+`blab setup` runs guided onboarding. `blab` opens the control center after onboarding; a first launch guides a new user automatically. Use ↑/↓ to choose, → or Enter to open/edit, and ← or Esc to go back. Input fields use ←/→, Home, End, Backspace, Delete, and Ctrl+U. API-key input stays hidden. Below 80×24, the app asks you to resize and preserves your place.
+
+Missing dependencies appear before listener startup. For Fedora and Arch, setup suggests a package-manager command. The **c** action copies that command and exits; review it in your shell and press Enter yourself. If the clipboard tool is missing, quit to print the command for manual selection. No parent-shell injection, automatic installation, or device-permission changes take place. Package suggestions do not certify Arch desktop compatibility.
+
+A 150 ms release grace lets a quick re-press continue the same recording. Explicit stop, screen lock, and shutdown do not wait for the grace period. This handles brief key releases; keyboards do not report how hard you press.
+
+## Clipboard and automatic paste
+
+Blab saves text, copies it, and then tries Ctrl+V through an already-installed `ydotool` helper. There is no preference to configure. The helper needs its own functioning daemon/socket and input permissions; Blab does not install or grant these. On systems without that helper, manual Ctrl+V remains available.
+
+Paste is a single best-effort attempt into the focused application. The listener must confirm that the screen is unlocked and the hold shortcut is released; unavailable lock state disables the attempt. Blab cannot prove an editable field received it, does not retry into a different window, and does not bypass sites that block paste. Terminals and other apps may use different paste shortcuts. A ready notification confirms clipboard delivery, never successful insertion. Recovery in the control center and `blab copy` only copy; they do not type into the terminal you're using.
+
 ## API keys
 
-Open `blab setup` → **API keys**. `a` adds a key with hidden input, `i` imports an env file, `d` removes the selected key after confirmation, `h` checks each key, and `r` resets saved cooldown/rejection state.
+Open `blab` → **API keys**. `a` adds a key with hidden input, `i` imports an env file, `d` removes the selected key after confirmation, `h` checks each key, and `r` resets saved cooldown/rejection state.
 
 Accepted env names are `GROQ_API_KEY` and numbered names such as `GROQ_API_KEY_1`. An import replaces Blab's key list and leaves the source file alone. Full credentials never appear in the UI or command arguments. Health checks validate credentials and model visibility; they do not prove available transcription quota. The normal transcription path detects API errors and updates cooldown state.
 
@@ -70,7 +84,7 @@ Blab respects each key's `Retry-After` response, handles temporary server/networ
 
 XDG config/state overrides are supported. Private directories are mode `0700`, private files `0600`. Recordings and transcripts are **not encrypted at rest**; they are readable by your user and privileged local processes. The Wayland clipboard is intentionally shared with the desktop and may be retained by KDE's clipboard history.
 
-Successful sessions delete their audio after clipboard delivery and keep the transcript until cleanup. Interrupted sessions retain pending audio and successful chunk results. Use setup's **Recordings** page or:
+Successful sessions delete their audio after clipboard delivery and keep the transcript until cleanup. Interrupted sessions retain pending audio and successful chunk results. Use the control center's **Recordings** page or:
 
 ```sh
 blab retry ~/.local/state/blab/sessions/SESSION_ID

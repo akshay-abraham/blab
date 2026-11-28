@@ -46,7 +46,8 @@ Checked items are implemented, with validation on the current Fedora KDE Wayland
 
 - [ ] Detect distribution/version, desktop/WM, display protocol, and available capabilities during setup.
 - [ ] Report missing dependencies first and exit setup cleanly before starting the listener.
-- [ ] Suggest distro-native installation commands: pacman for Arch, dnf for Fedora, apt for Debian/Ubuntu, and others.
+- [x] Suggest Fedora dnf and Arch pacman commands for missing tools, with copy-and-exit and a review notice. Package suggestions do not certify desktop support.
+- [ ] Add and validate Debian/Ubuntu, openSUSE, and other package suggestions.
 - [ ] Label suggestions: **Suggested install command, review it for your distribution and version.** Do not execute package-manager commands automatically.
 - [ ] After checks pass, save the selected audio, shortcut, clipboard, notification, and startup adapters.
 - [ ] Resolve the adapter implementations once; avoid OS/display-server detection branches in each recording or clipboard operation.
@@ -70,7 +71,8 @@ Checked items are implemented, with validation on the current Fedora KDE Wayland
 - [x] First-run dependency checks and Fedora KDE package list.
 - [ ] Arch and derivatives, Debian/Ubuntu, openSUSE, and additional distributions.
 - [ ] musl/Alpine, ARM64, and other supported Rust Linux targets.
-- [ ] Published Cargo release and reproducible release artifacts.
+- [x] Published Cargo release; tag-triggered CI builds and checksummed Linux x86_64 archives.
+- [ ] Independently verify reproducible binary builds.
 - [ ] Distribution-specific package recipes and dependency names.
 
 ## Models and providers

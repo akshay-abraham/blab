@@ -166,7 +166,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
         return Ok(());
     }
     store::state(path, "processing", seconds, count)?;
-    finish(path, seconds, count)
+    finish(path, seconds, count, true)
 }
 pub fn retry(path: &Path) -> Result<()> {
     let cfg = Config::load()?;
@@ -195,9 +195,9 @@ pub fn retry(path: &Path) -> Result<()> {
         .last()
         .map(|c| c.start_seconds + c.duration_seconds)
         .unwrap_or(0.0);
-    finish(&path, seconds, chunks.len())
+    finish(&path, seconds, chunks.len(), false)
 }
-fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
+fn finish(path: &Path, seconds: f64, count: usize, paste: bool) -> Result<()> {
     let text = groq::render(&groq::read_pieces(path)?);
     if text.trim().is_empty() {
         store::state(path, "silent", seconds, count)?;
@@ -208,6 +208,9 @@ fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
     store::atomic(&path.join("transcript.txt"), text.as_bytes())?;
     store::atomic(&config::state_dir().join("latest.txt"), text.as_bytes())?;
     desktop::clipboard(&text)?;
+    if paste {
+        desktop::try_paste();
+    }
     store::state(path, "complete", seconds, count)?;
     audio::remove_audio(path)?;
     let _ = fs::remove_file(path.join("transcript.partial.txt"));

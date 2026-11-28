@@ -25,7 +25,7 @@ between    → one listener, asleep until an event arrives
 | Remote Groq inference | Avoid local model RAM, GPU work, and heat | Internet, provider latency, quotas, and charges apply |
 | Fixed current platform helpers | Avoid repeated OS/display-server branching in capture | Broader platform selection is future setup work |
 | Plain Ratatui setup without image rendering | Keep setup native and remove image dependencies | The terminal UI uses text and normal terminal colours |
-| Change-driven TUI redraws and metadata-based terminal detection | Avoid needless rendering and stdin-consuming probes | Unknown terminals use the safe image fallback |
+| Change-driven TUI redraws and native text rendering | Avoid needless rendering and image-protocol probes | The TUI shows a text header instead of rendering the icon |
 | Cleanup at startup/after work | Avoid a permanent cleanup timer | Expired files can remain until the next activity |
 
 These are deliberate choices, not a claim that every instruction is optimal. Performance patches with reproducible measurements are welcome.

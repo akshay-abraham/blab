@@ -22,14 +22,15 @@ fn main() {
 }
 fn run() -> anyhow::Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str).unwrap_or("help") {
+    match args.first().map(String::as_str).unwrap_or("dashboard") {
         "daemon" | "server" => desktop::daemon(),
         "worker" => worker::record(),
         "start" | "stop" | "status" => {
             println!("{}", desktop::control(&args[0])?);
             Ok(())
         }
-        "setup" => setup::run(&args[1..]),
+        "setup" => setup::run(&args[1..], true),
+        "dashboard" | "tui" => setup::run(&args[1..], false),
         "keys" => {
             let cfg = config::Config::load()?;
             for status in groq::Pool::new(&cfg)?.health(&cfg.model) {
@@ -53,7 +54,7 @@ fn run() -> anyhow::Result<()> {
         }
         "help" | "--help" | "-h" => {
             println!(
-                "Blab · Hold to speak. Release to copy.\n\n  blab setup          Terminal setup, API keys, health checks, recovery\n  blab doctor         Check this desktop's prerequisites\n  blab daemon         Listen for the configured hold shortcut\n  blab status         Show idle / recording / processing\n  blab start          Start recording through the running listener\n  blab stop           Stop recording and finish transcription\n  blab keys           Check each key (never prints full keys)\n  blab retry DIR      Resume a saved recording\n  blab copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. No automatic typing.\nConfig: ~/.config/blab/  Data/logs: ~/.local/state/blab/\nLicense: GPL-3.0-only"
+                "Blab · Hold to speak. Release to copy.\n\n  blab                Control center: keys, settings, checks, recovery\n  blab setup          Guided onboarding: checks, shortcut, API key\n  blab doctor         Check this desktop's prerequisites\n  blab daemon         Listen for the configured hold shortcut\n  blab status         Show idle / recording / processing\n  blab start          Start recording through the running listener\n  blab stop           Stop recording and finish transcription\n  blab keys           Check each key (never prints full keys)\n  blab retry DIR      Resume a saved recording\n  blab copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. Clipboard first; best-effort automatic paste.\nConfig: ~/.config/blab/  Data/logs: ~/.local/state/blab/\nLicense: GPL-3.0-only"
             );
             Ok(())
         }

@@ -1,63 +1,55 @@
-<p align="center"><img src="https://raw.githubusercontent.com/akshay-abraham/blab/main/assets/blab.svg" width="112" height="112" alt="Blab logo"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/akshay-abraham/blab/main/assets/blab-icon.png" width="112" height="112" alt="Blab's burnt-orange loosewire speech icon"></p>
 
 # Blab
 
-### Hold Meta+Space. Yap your bullshit. Ctrl+V.
+### Your mouth just got a keybinding.
 
-**Your mouth just got a keybinding. Linux-first. Rust-powered. Performance obsessed.**
+**Linux-first. Rust-powered. Hold, yap, done.**
 
-Your voice should feel like an extension of your keyboard. Hold, speak, release. Blab sends a **“your yapping is ready”** notification. Hit the programmer's favorite keybinding, **Ctrl+V**, and paste wherever you like.
+Your voice should feel like an extension of your keyboard. Hold **Meta+Space**, speak your mind, release. Groq Whisper turns your rant into text. Blab saves it, copies it, then tries to paste. A **“your yapping is ready”** notification means it's on your clipboard, ready for **Ctrl+V** whenever you need it.
 
-<p align="center"><kbd>Meta</kbd> + <kbd>Space</kbd> → yap → release → notification → <kbd>Ctrl</kbd> + <kbd>V</kbd></p>
+<p align="center"><kbd>Hold</kbd> → 🎙️ yap → <kbd>Release</kbd> → 📋 copied → ⚡ paste</p>
 
-**Foot-terminal energy:** start snappy, stay small, get out of the way. No floating overlay circus. No whole-ass browser engine for a microphone button. Your last gigabyte deserves better.
+**Foot-terminal energy.** No floating overlay circus. No whole-ass browser engine for a microphone button. Your last gigabyte deserves better.
 
-Long rant? Groq Whisper transcribes chunks while you speak, with pauses near **25 seconds** shaping the cuts. Blab keeps the pieces in order, adds paragraph breaks, and copies the finished text. You control the paste.
+## ⚡ Install
 
-**Local idle-listener sample: 6.4 MiB RSS. One thread. Zero CPU ticks over 10 seconds.** [Numbers and limits](docs/PERFORMANCE.md).
-
-## Speed is the feature
-
-| We chose | So your laptop gets |
-| --- | --- |
-| Rust + native PipeWire capture | A recorder, not a browser engine |
-| One event-driven listener | Sleep between shortcuts; no idle polling |
-| Audio before setup work | Capture starts before HTTP setup and notifications |
-| Bounded, pause-aware chunks | Small buffers; transcription starts while you talk |
-| Workers that exit | Recording/API memory goes away after the job |
-| Groq inference + local formatting | No local model, GPU load, or extra formatting-model call |
-
-Terminal setup and platform checks stay out of the recording loop. Recovery adds deliberate disk I/O so a network tantrum doesn't eat your rant. [Every decision, measurement, and trade-off](docs/PERFORMANCE.md).
-
-## Install
-
-First release: **Fedora KDE Plasma on Wayland + Groq**. Requires Rust **1.89+** and a Groq API key.
-
-Suggested Fedora KDE dependencies: check the command for your distribution/version:
-
-```sh
-sudo dnf install gcc pipewire-utils wireplumber wl-clipboard libnotify xdg-desktop-portal-kde
-```
-
-Install a published release:
+**Prerequisites:** Rust **1.89+**, a C compiler, a Groq API key, and **KDE Plasma on Wayland** with PipeWire, WirePlumber, wl-clipboard, libnotify, and the Global Shortcuts portal. This release targets Fedora KDE; additional systems need testing.
 
 ```sh
 cargo install blab --locked
 blab setup
 ```
 
-Add your key, pick a hold shortcut, and choose **Start / restart Blab**. KDE may ask you to confirm the binding once. Setup lives in your terminal; the little listener starts at login and workers exit when they're done.
+Setup checks your desktop, helps you choose a hold shortcut, and accepts your API key. Missing a tool? It shows a suggested install command for Fedora or Arch, with **copy command and exit**. Review it, install, and run setup again. Blab never runs a package manager for you.
 
-From a source checkout, use `cargo install --path . --locked` instead. This also works before the first crates.io publication.
+KDE may ask you to approve the shortcut. The tiny listener starts at login; recording and transcription workers exit when done. Open **`blab`** any time for keys, settings, checks, and recordings. Run **`blab setup`** to revisit onboarding.
 
-Audio goes to Groq; internet, API limits, and provider charges apply. [Privacy and security](SECURITY.md).
+[crates.io](https://crates.io/crates/blab) · [GitHub releases](https://github.com/akshay-abraham/blab/releases) · [Full guide](docs/GUIDE.md)
+
+## Built to stay out of the damn way
+
+| Decision | What you get |
+| --- | --- |
+| Rust + native PipeWire capture | A recorder without a browser engine |
+| One event-driven listener | Sleeps between shortcuts; no idle polling |
+| Audio before HTTP setup | Capture gets first dibs |
+| Pause-aware chunks near **25 seconds** | Groq works while you're still yapping |
+| **150 ms** release grace | A tiny finger slip needn't end your thought |
+| Workers that exit | Recording and API memory leave with the job |
+| Local paragraph formatting | No extra formatting-model call |
+| Saved text → clipboard → paste attempt | Paste trouble doesn't eat your words |
+
+**Prototype idle sample: 6.4 MiB RSS, one thread, zero CPU ticks over 10 seconds.** That's one measured build on one laptop, not a universal promise. [Measurements and performance decisions](docs/PERFORMANCE.md).
+
+Automatic paste uses an existing, working `ydotool` installation when available. It is best effort: focus, permissions, and application shortcuts vary. No extra daemon is installed. Your transcript stays saved and copied. Audio goes to Groq; internet, API limits, and provider charges apply. [Privacy](SECURITY.md).
 
 ## Bring your weird Linux
 
-Help us get this tiny yapping machine working everywhere. **Test your setup, tick its checklist entry, and open a PR with versions, results, notes, and any bugs.** Compatibility reports, performance fixes, UI polish, and documentation patches are welcome.
+Help us get this tiny yapping machine working everywhere. **Test your setup, tick its checklist entry, and open a PR with versions, results, notes, and bugs.** Compatibility reports, performance fixes, UI polish, and documentation all count.
 
-[System checklist](docs/SUPPORT.md) · [How to test](docs/TESTING.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Full guide](docs/GUIDE.md)
+[System checklist](docs/SUPPORT.md) · [How to test](docs/TESTING.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Releases and CI](docs/RELEASING.md)
 
-English dictation is user-tested on Fedora 45 / KDE Plasma 6.8.3 / Wayland. Other combinations need evidence; Malayalam needs improvement. Sarvam and expanded OS support are planned.
+English dictation is user-tested on Fedora 45 / KDE Plasma 6.8.3 / Wayland. Other combinations need evidence; Malayalam needs improvement. Sarvam and expanded desktop support are planned.
 
 Built by [Akshay](https://github.com/akshay-abraham). **AI-assisted and vibe coded with OpenAI Codex. GPLv3.** Early software, real tests, plenty to polish. [License](LICENSE).
