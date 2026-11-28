@@ -87,7 +87,7 @@ pub fn capture(
         let split = pcm.len() >= hard || (pcm.len() >= soft && pause.is_quiet());
         if (split || total >= limit) && pending.is_none() {
             live.sync_data()?;
-            emit(path, cfg, &prefix, &pcm, core_start, index, &tx)?;
+            emit(path, Some(cfg), &prefix, &pcm, core_start, index, &tx)?;
             fs::remove_file(path.join(format!("live-{index:04}.pcm")))?;
             prefix = pcm[pcm.len().saturating_sub(OVERLAP)..].to_vec();
             core_start = total;
@@ -102,7 +102,7 @@ pub fn capture(
     let live_index = index;
     if pcm.len() >= RATE / 6 || (index > 0 && pcm.len() >= RATE / 100) {
         live.sync_data()?;
-        emit(path, cfg, &prefix, &pcm, core_start, index, &tx)?;
+        emit(path, Some(cfg), &prefix, &pcm, core_start, index, &tx)?;
         index += 1;
     }
     fs::remove_file(path.join(format!("live-{live_index:04}.pcm")))?;
@@ -110,16 +110,17 @@ pub fn capture(
 }
 fn emit(
     path: &Path,
-    cfg: &Config,
+    cfg: Option<&Config>,
     prefix: &[i16],
     pcm: &[i16],
     start: usize,
     index: usize,
     tx: &Sender<Chunk>,
 ) -> Result<()> {
-    if store::tree_bytes(&crate::config::state_dir().join("sessions"))
-        > cfg.max_storage_mb * 1024 * 1024
-    {
+    if cfg.is_some_and(|cfg| {
+        store::tree_bytes(&crate::config::state_dir().join("sessions"))
+            > cfg.max_storage_mb * 1024 * 1024
+    }) {
         bail!("Recording storage limit reached; free space or raise max_storage_mb");
     }
     let peak = pcm.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
@@ -180,7 +181,7 @@ pub fn recording_command(cfg: &Config) -> std::process::Command {
     cmd
 }
 
-pub fn recover_live(path: &Path, cfg: &Config) -> Result<()> {
+pub fn recover_live(path: &Path, _cfg: &Config) -> Result<()> {
     let mut files: Vec<_> = fs::read_dir(path)?
         .flatten()
         .filter(|e| {
@@ -221,19 +222,9 @@ pub fn recover_live(path: &Path, cfg: &Config) -> Result<()> {
             .map(|c| ((c.start_seconds + c.duration_seconds) * RATE as f64).round() as usize)
             .unwrap_or(0);
         let (tx, rx) = std::sync::mpsc::channel();
-        emit(path, cfg, &[], &pcm, start, index, &tx)?;
+        emit(path, None, &[], &pcm, start, index, &tx)?;
         drop(rx);
         fs::remove_file(file.path())?;
-    }
-    Ok(())
-}
-
-pub fn remove_audio(path: &Path) -> Result<()> {
-    for entry in fs::read_dir(path)? {
-        let file = entry?.path();
-        if file.extension().is_some_and(|e| e == "wav" || e == "pcm") {
-            fs::remove_file(file)?;
-        }
     }
     Ok(())
 }
@@ -321,5 +312,22 @@ mod tests {
         assert!(!chunk.silent);
         assert_eq!(fs::read(dir.join(chunk.file)).unwrap(), wav(&samples));
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn recovery_does_not_discard_a_saved_tail_when_the_storage_budget_is_full() {
+        let path = std::env::temp_dir().join(format!("blab-full-recovery-{}", std::process::id()));
+        store::private_dir(&path).unwrap();
+        let raw: Vec<_> = (0..320_i16).flat_map(i16::to_le_bytes).collect();
+        fs::write(path.join("live-0000.pcm"), &raw).unwrap();
+        let cfg = Config {
+            max_storage_mb: 0,
+            ..Default::default()
+        };
+        recover_live(&path, &cfg).unwrap();
+        let wav = fs::read(path.join("chunk-0000.wav")).unwrap();
+        assert_eq!(&wav[44..], raw);
+        assert!(store::has_audio(&path));
+        assert_eq!(store::chunks(&path).unwrap().len(), 1);
+        fs::remove_dir_all(path).unwrap();
     }
 }

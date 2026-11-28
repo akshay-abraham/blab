@@ -30,7 +30,7 @@ impl Default for Config {
             language: String::new(),
             chunk_seconds: 25,
             max_record_seconds: 1800,
-            retention_days: 7,
+            retention_days: 15,
             max_storage_mb: 256,
             key_file: config_dir().join("keys.env"),
             microphone: None,
@@ -40,7 +40,7 @@ impl Default for Config {
 impl Config {
     pub fn load() -> Result<Self> {
         let path = config_dir().join("config.toml");
-        let cfg: Self = if path.exists() {
+        let mut cfg: Self = if path.exists() {
             toml::from_str(&fs::read_to_string(path)?).context("Invalid Blab config.toml")?
         } else {
             Self::default()
@@ -54,6 +54,8 @@ impl Config {
         if !(1..=365).contains(&cfg.retention_days) || !(32..=4096).contains(&cfg.max_storage_mb) {
             bail!("retention_days must be 1–365 and max_storage_mb 32–4096");
         }
+        // Upgrade pre-0.1.2 retention settings without shortening saved audio protection.
+        cfg.retention_days = cfg.retention_days.max(15);
         if !["whisper-large-v3", "whisper-large-v3-turbo"].contains(&cfg.model.as_str()) {
             bail!("Unsupported Whisper model");
         }

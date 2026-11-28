@@ -38,11 +38,10 @@ fn run() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        "retry" => {
-            worker::retry(&std::path::PathBuf::from(args.get(1).ok_or_else(|| {
-                anyhow::anyhow!("Usage: blab retry SESSION_DIRECTORY")
-            })?))
-        }
+        "retry" => match args.get(1) {
+            Some(path) => worker::retry(&std::path::PathBuf::from(path)),
+            None => setup::run(&["--recordings".into()], false),
+        },
         "copy" => {
             let text = std::fs::read_to_string(config::state_dir().join("latest.txt"))?;
             desktop::clipboard(&text)
@@ -54,7 +53,7 @@ fn run() -> anyhow::Result<()> {
         }
         "help" | "--help" | "-h" => {
             println!(
-                "Blab · Hold to speak. Release to copy.\n\n  blab                Control center: keys, settings, checks, recovery\n  blab setup          Guided onboarding: checks, shortcut, API key\n  blab doctor         Check this desktop's prerequisites\n  blab daemon         Listen for the configured hold shortcut\n  blab status         Show idle / recording / processing\n  blab start          Start recording through the running listener\n  blab stop           Stop recording and finish transcription\n  blab keys           Check each key (never prints full keys)\n  blab retry DIR      Resume a saved recording\n  blab copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. Clipboard first; best-effort automatic paste.\nConfig: ~/.config/blab/  Data/logs: ~/.local/state/blab/\nLicense: GPL-3.0-only"
+                "Blab · Hold to speak. Release to copy.\n\n  blab                Control center: keys, settings, checks, recovery\n  blab setup          Guided onboarding: checks, shortcut, API key\n  blab doctor         Check this desktop's prerequisites\n  blab daemon         Listen for the configured hold shortcut\n  blab status         Show idle / recording / processing\n  blab start          Start recording through the running listener\n  blab stop           Stop recording and finish transcription\n  blab keys           Check each key (never prints full keys)\n  blab retry          Open saved audio and retry actions\n  blab retry DIR      Resume a particular saved recording\n  blab copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. Clipboard first; best-effort automatic paste.\nConfig: ~/.config/blab/  Data/logs: ~/.local/state/blab/\nLicense: GPL-3.0-only"
             );
             Ok(())
         }

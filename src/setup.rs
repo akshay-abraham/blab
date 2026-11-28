@@ -34,6 +34,7 @@ enum Page {
     Pool,
     Settings,
     Recovery,
+    Recording,
     Report,
 }
 #[derive(Clone, Copy)]
@@ -69,6 +70,7 @@ struct App {
     history: Vec<(Page, usize)>,
     onboarding_step: usize,
     install_command: Option<String>,
+    recording: Option<PathBuf>,
 }
 enum Task {
     Report(Vec<String>),
@@ -162,19 +164,30 @@ impl App {
             Page::Recovery => self
                 .sessions
                 .iter()
-                .map(|p| {
-                    let state: Option<store::SessionState> = fs::read(p.join("session.json"))
-                        .ok()
-                        .and_then(|b| serde_json::from_slice(&b).ok());
+                .map(|path| {
+                    let saved = store::saved_state(path);
+                    let age = saved
+                        .as_ref()
+                        .map(|s| recording_age(s.created))
+                        .unwrap_or_else(|| "interrupted".into());
+                    let status = saved
+                        .map(|s| s.status)
+                        .unwrap_or_else(|| "needs-retry".into());
                     format!(
-                        "{}   {}",
-                        p.file_name().unwrap_or_default().to_string_lossy(),
-                        state
-                            .map(|s| s.status)
-                            .unwrap_or_else(|| "interrupted".into())
+                        "{age:<14} {status:<14} {}",
+                        if store::has_audio(path) {
+                            "audio saved"
+                        } else {
+                            "no audio retained"
+                        }
                     )
                 })
                 .collect(),
+            Page::Recording => vec![
+                "Retry transcription     Resume saved audio; completed chunks reused".into(),
+                "Copy transcript         Copy saved text without sending audio again".into(),
+                "Open audio folder       Browse this take's saved WAV chunks".into(),
+            ],
             Page::Report => self.report.clone(),
         }
     }
@@ -238,11 +251,11 @@ impl App {
         }
         if !(10..=120).contains(&cfg.chunk_seconds)
             || !(10..=7200).contains(&cfg.max_record_seconds)
-            || !(1..=365).contains(&cfg.retention_days)
+            || !(15..=365).contains(&cfg.retention_days)
             || !(32..=4096).contains(&cfg.max_storage_mb)
         {
             bail!(
-                "Outside allowed range: chunks 10–120s; recording 10–7200s; retention 1–365 days; storage 32–4096 MiB"
+                "Outside allowed range: chunks 10–120s; recording 10–7200s; retention 15–365 days; storage 32–4096 MiB"
             );
         }
         save(&cfg)?;
@@ -251,7 +264,7 @@ impl App {
         Ok(())
     }
 }
-fn tui(cfg: Config, onboarding: bool) -> Result<()> {
+fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
     let mut terminal = ratatui::init();
     execute!(io::stdout(), EnableBracketedPaste)?;
     struct Restore;
@@ -277,10 +290,17 @@ fn tui(cfg: Config, onboarding: bool) -> Result<()> {
         history: vec![],
         onboarding_step: 0,
         install_command: None,
+        recording: None,
     };
     if onboarding || !app.cfg.setup_complete {
         app.page = Page::Onboarding;
         app.status = "Welcome. A shortcut, a key, and you're ready to speak.".into();
+    }
+    if recordings {
+        app.page = Page::Recovery;
+        app.sessions = worker::sessions()?;
+        app.status =
+            "Your thoughts have a safety net. Choose a take, then Retry transcription.".into();
     }
     if initial_issue {
         app.install_command = suggested_install(&app.report);
@@ -634,7 +654,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                 ),
                 4 => (
                     Field::Retention,
-                    "Recording/transcript retention days · 1–365",
+                    "Audio/transcript retention days · 15–365",
                     c.retention_days.to_string(),
                 ),
                 5 => (
@@ -651,23 +671,53 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
             app.input(field, label, value, false);
         }
         Page::Recovery if key == KeyCode::Enter => {
-            let Some(path) = app.sessions.get(app.selected).cloned() else {
+            if let Some(path) = app.sessions.get(app.selected).cloned() {
+                app.recording = Some(path);
+                app.go(Page::Recording);
+                app.status =
+                    "Audio stays saved for the retention period, even after a successful retry."
+                        .into();
+            }
+        }
+        Page::Recording if key == KeyCode::Enter => {
+            let path = app.recording.clone().context("Choose a recording first")?;
+            if app.selected == 2 {
+                if !Command::new("xdg-open").arg(&path).status()?.success() {
+                    bail!("Could not open {}", path.display());
+                }
                 return Ok(());
-            };
+            }
+            let retry = app.selected == 0;
+            if retry && !store::has_audio(&path) {
+                bail!(
+                    "No audio retained for this take. You can still copy an existing transcript."
+                );
+            }
             let tx = tx.clone();
             app.busy = true;
-            app.status = "Recovering recording / copying saved transcript…".into();
+            app.status = if retry {
+                "Retrying your saved audio. Hang tight, yaar."
+            } else {
+                "Copying saved text…"
+            }
+            .into();
             std::thread::spawn(move || {
-                let result = (|| -> Result<()> {
-                    if path.join("transcript.txt").exists() {
-                        crate::desktop::clipboard(&fs::read_to_string(path.join("transcript.txt"))?)
-                    } else {
-                        worker::retry(&path)
-                    }
-                })();
+                let result = if retry {
+                    worker::retry(&path)
+                } else {
+                    fs::read_to_string(path.join("transcript.txt"))
+                        .context("No completed transcript yet; choose Retry transcription")
+                        .and_then(|text| crate::desktop::clipboard(&text))
+                };
                 let lines = vec![match result {
-                    Ok(()) => "Transcript copied to clipboard.".into(),
-                    Err(e) => format!("Recovery: {e:#}"),
+                    Ok(()) if retry && !path.join("transcript.txt").exists() => {
+                        "No speech found. The clipboard was kept, and your audio is still saved."
+                            .into()
+                    }
+                    Ok(()) => "Transcript ready and copied. Your saved audio is still here.".into(),
+                    Err(error) => format!(
+                        "Couldn't finish: {error:#}. Saved files are kept. You can retry again."
+                    ),
                 }];
                 let _ = tx.send(Task::Report(lines));
             });
@@ -715,7 +765,8 @@ fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
                 Page::Home => " Control center ",
                 Page::Pool => " API keys ",
                 Page::Settings => " Settings ",
-                Page::Recovery => " Recordings ",
+                Page::Recovery => " Saved recordings: choose a take ",
+                Page::Recording => " Your saved take ",
                 _ => " Results ",
             };
             let rows = app.rows();
@@ -733,7 +784,8 @@ fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
         let page_help = match app.page {
             Page::Pool => "a add · i import · d remove · h health · r reset cooldowns",
             Page::Settings => "→ or Enter edit · ← or Esc back",
-            Page::Recovery => "→ or Enter recover or copy · ← or Esc back",
+            Page::Recovery => "↑ ↓ choose take · → or Enter open actions · ← or Esc back",
+            Page::Recording => "↑ ↓ choose action · → or Enter run · ← or Esc back",
             Page::Report if app.install_command.is_some() => "c copy suggested install command and exit · q exit and show command",
             Page::Onboarding => "→ or Enter continue · ← or Esc back",
             _ => "↑ ↓ choose · → or Enter open · ← or Esc back",
@@ -759,6 +811,15 @@ fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
         }
     })?;
     Ok(())
+}
+fn recording_age(created: u64) -> String {
+    let seconds = store::now().saturating_sub(created);
+    match seconds {
+        0..60 => "just now".into(),
+        60..3600 => format!("{}m ago", seconds / 60),
+        3600..86400 => format!("{}h ago", seconds / 3600),
+        _ => format!("{}d ago", seconds / 86400),
+    }
 }
 fn has_issues(lines: &[String]) -> bool {
     lines
@@ -954,7 +1015,11 @@ pub fn run(args: &[String], onboarding: bool) -> Result<()> {
         bail!("Run blab setup in a terminal");
     }
     save(&cfg)?;
-    tui(cfg, onboarding)
+    tui(
+        cfg,
+        onboarding,
+        args.first().is_some_and(|s| s == "--recordings"),
+    )
 }
 
 pub fn doctor() -> Result<()> {

@@ -49,23 +49,43 @@ pub fn record() -> Result<()> {
     match result {
         Ok(()) => Ok(()),
         Err(error) => {
-            let _ = store::state(
-                &path,
-                "needs-retry",
-                0.0,
-                store::chunks(&path).map(|c| c.len()).unwrap_or(0),
-            );
-            store::log("recording incomplete; audio and partial transcript retained");
-            desktop::notify(
-                "Blab · that hit a snag",
-                "Completed chunks are kept. Open blab setup → Recordings to recover what was saved.",
-                true,
-            );
+            failed_recording(&path);
             Err(error)
         }
     }
 }
+fn failed_recording(path: &Path) {
+    let chunks = store::chunks(path).unwrap_or_default();
+    let seconds = chunks
+        .last()
+        .map(|c| c.start_seconds + c.duration_seconds)
+        .unwrap_or_default();
+    let _ = store::state(path, "needs-retry", seconds, chunks.len());
+    if store::has_audio(path) {
+        store::log("transcription incomplete; saved audio protected for retention period");
+        desktop::notify(
+            "Blab · don't worry, yaar",
+            &format!(
+                "Your saved audio isn't going to ashes. Run blab retry, pick this take, then Retry transcription. Kept for at least 15 days here: {}",
+                path.display()
+            ),
+            true,
+        );
+    } else {
+        desktop::notify(
+            "Blab · couldn't save a take",
+            "No usable audio reached disk. Open blab for microphone and storage checks. Any existing transcripts are kept.",
+            true,
+        );
+    }
+}
 fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
+    if store::tree_bytes(&config::state_dir().join("sessions")) >= cfg.max_storage_mb * 1024 * 1024
+    {
+        bail!(
+            "Recording storage is full. Saved audio is protected; raise the storage limit in blab Settings."
+        );
+    }
     let mut native = audio::recording_command(cfg)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -179,29 +199,34 @@ pub fn retry(path: &Path) -> Result<()> {
     store::private_dir(&runtime)?;
     let _exclusive = store::Lock::acquire(&runtime.join("record.lock"))?;
     let _lock = store::Lock::acquire(&path.join(".lock"))?;
-    let mut pool = Pool::new(&cfg)?;
-    audio::recover_live(&path, &cfg)?;
-    let chunks = store::chunks(&path)?;
-    for chunk in &chunks {
-        if !path
-            .join(format!("result-{:04}.json", chunk.index))
-            .exists()
-        {
-            let pieces = pool.transcribe(&path, chunk, &cfg)?;
-            groq::save_result(&path, chunk, &pieces)?;
+    let result = (|| -> Result<()> {
+        let mut pool = Pool::new(&cfg)?;
+        audio::recover_live(&path, &cfg)?;
+        let chunks = store::chunks(&path)?;
+        for chunk in &chunks {
+            if !path
+                .join(format!("result-{:04}.json", chunk.index))
+                .exists()
+            {
+                let pieces = pool.transcribe(&path, chunk, &cfg)?;
+                groq::save_result(&path, chunk, &pieces)?;
+            }
         }
+        let seconds = chunks
+            .last()
+            .map(|c| c.start_seconds + c.duration_seconds)
+            .unwrap_or(0.0);
+        finish(&path, seconds, chunks.len(), false)
+    })();
+    if result.is_err() {
+        failed_recording(&path);
     }
-    let seconds = chunks
-        .last()
-        .map(|c| c.start_seconds + c.duration_seconds)
-        .unwrap_or(0.0);
-    finish(&path, seconds, chunks.len(), false)
+    result
 }
 fn finish(path: &Path, seconds: f64, count: usize, paste: bool) -> Result<()> {
     let text = groq::render(&groq::read_pieces(path)?);
     if text.trim().is_empty() {
         store::state(path, "silent", seconds, count)?;
-        audio::remove_audio(path)?;
         desktop::notify("Blab · nothing to paste", "The clipboard was kept.", false);
         return Ok(());
     }
@@ -212,7 +237,6 @@ fn finish(path: &Path, seconds: f64, count: usize, paste: bool) -> Result<()> {
         desktop::try_paste();
     }
     store::state(path, "complete", seconds, count)?;
-    audio::remove_audio(path)?;
     let _ = fs::remove_file(path.join("transcript.partial.txt"));
     store::log(&format!(
         "recording complete: {:.1}s; {count} chunks",

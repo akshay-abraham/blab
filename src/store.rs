@@ -115,7 +115,7 @@ pub struct Chunk {
     pub duration_seconds: f64,
     pub silent: bool,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct SessionState {
     pub status: String,
     pub created: u64,
@@ -130,12 +130,32 @@ pub fn session() -> Result<PathBuf> {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
     Ok(path)
 }
+pub fn saved_state(path: &Path) -> Option<SessionState> {
+    serde_json::from_slice(&fs::read(path.join("session.json")).ok()?).ok()
+}
+pub fn has_audio(path: &Path) -> bool {
+    fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| {
+            let p = entry.path();
+            let minimum = match p.extension().and_then(|e| e.to_str()) {
+                Some("wav") => 44,
+                Some("pcm") => 0,
+                _ => return false,
+            };
+            entry.file_type().is_ok_and(|t| t.is_file())
+                && entry.metadata().is_ok_and(|m| m.len() > minimum)
+        })
+}
 pub fn state(path: &Path, status: &str, seconds: f64, chunks: usize) -> Result<()> {
+    let created = saved_state(path).map(|s| s.created).unwrap_or_else(now);
     json(
         &path.join("session.json"),
         &SessionState {
             status: status.into(),
-            created: now(),
+            created,
             seconds,
             chunks,
         },
@@ -171,38 +191,53 @@ pub fn tree_bytes(path: &Path) -> u64 {
         .sum()
 }
 pub fn cleanup(cfg: &Config) -> Result<()> {
-    let root = config::state_dir().join("sessions");
-    private_dir(&root)?;
-    let mut entries: Vec<_> = fs::read_dir(&root)?
+    cleanup_sessions(&config::state_dir().join("sessions"), cfg, now())
+}
+fn cleanup_sessions(root: &Path, cfg: &Config, at: u64) -> Result<()> {
+    private_dir(root)?;
+    for entry in fs::read_dir(root)?
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .collect();
-    entries.sort_by_key(|e| e.file_name());
-    let mut used = tree_bytes(&root);
-    for entry in entries {
+    {
         let path = entry.path();
         let Ok(_lock) = Lock::acquire(&path.join(".lock")) else {
             continue;
         };
-        let old = entry
-            .metadata()?
-            .modified()?
-            .elapsed()
-            .unwrap_or_default()
-            .as_secs()
-            > u64::from(cfg.retention_days) * 86400;
-        if let Ok(bytes) = fs::read(path.join("session.json"))
-            && let Ok(mut saved) = serde_json::from_slice::<SessionState>(&bytes)
+        let mut saved = saved_state(&path);
+        // Directory mtime changes during retries; use the original recording time.
+        let created = saved
+            .as_ref()
+            .map(|s| s.created)
+            .filter(|t| *t > 0)
+            .or_else(|| {
+                entry
+                    .file_name()
+                    .to_str()?
+                    .split('-')
+                    .next()?
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|t| *t > 0)
+            })
+            .unwrap_or(
+                entry
+                    .metadata()?
+                    .modified()?
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs(),
+            );
+        if at.saturating_sub(created) >= u64::from(cfg.retention_days.max(15)) * 86400 {
+            fs::remove_dir_all(path)?;
+            continue;
+        }
+        if let Some(saved) = saved.as_mut()
             && ["recording", "processing"].contains(&saved.status.as_str())
         {
             saved.status = "needs-retry".into();
-            json(&path.join("session.json"), &saved)?;
+            json(&path.join("session.json"), saved)?;
         }
-        if old || used > cfg.max_storage_mb * 1024 * 1024 {
-            let size = tree_bytes(&path);
-            fs::remove_dir_all(path)?;
-            used = used.saturating_sub(size);
-        }
+        // Storage pressure stops new capture. It never evicts protected recordings.
     }
     Ok(())
 }
@@ -225,5 +260,56 @@ mod tests {
         drop(lock);
         assert!(Lock::acquire(&dir.join("lock")).is_ok());
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn retention_protects_failed_audio_under_storage_pressure_and_preserves_creation_time() {
+        let root = std::env::temp_dir().join(format!("blab-retention-test-{}", std::process::id()));
+        private_dir(&root).unwrap();
+        let at = now();
+        let make = |name: &str, age: u64| {
+            let path = root.join(name);
+            private_dir(&path).unwrap();
+            json(
+                &path.join("session.json"),
+                &SessionState {
+                    status: "needs-retry".into(),
+                    created: at - age * 86400,
+                    seconds: 1.0,
+                    chunks: 1,
+                },
+            )
+            .unwrap();
+            atomic(&path.join("chunk-0000.wav"), &[0; 100]).unwrap();
+            path
+        };
+        let young = make("young", 14);
+        let old = make("old", 16);
+        let busy = make("busy", 16);
+        let lock = Lock::acquire(&busy.join(".lock")).unwrap();
+        let cfg = Config {
+            retention_days: 15,
+            max_storage_mb: 0,
+            ..Default::default()
+        };
+        cleanup_sessions(&root, &cfg, at).unwrap();
+        assert!(
+            has_audio(&young),
+            "Storage pressure must never delete protected failed audio"
+        );
+        assert!(!old.exists(), "Expired sessions are cleaned up");
+        assert!(busy.exists(), "An active session must not be removed");
+        let created = saved_state(&young).unwrap().created;
+        state(&young, "complete", 1.0, 1).unwrap();
+        assert_eq!(
+            saved_state(&young).unwrap().created,
+            created,
+            "Retrying must not reset the retention clock"
+        );
+        cleanup_sessions(&root, &cfg, created + 15 * 86400 - 1).unwrap();
+        assert!(young.exists());
+        cleanup_sessions(&root, &cfg, created + 15 * 86400).unwrap();
+        assert!(!young.exists());
+        drop(lock);
+        fs::remove_dir_all(root).unwrap();
     }
 }
