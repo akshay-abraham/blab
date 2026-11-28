@@ -1,0 +1,24 @@
+[package]
+name = "vox"
+version = "0.1.0"
+edition = "2024"
+description = "Hold to speak. Release to copy. A small Groq dictation tool for KDE Wayland."
+license = "GPL-3.0-only"
+
+[dependencies]
+anyhow = "1"
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "global_shortcuts"] }
+futures-util = "0.3"
+libc = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "signal", "time"] }
+toml = "0.8"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+
