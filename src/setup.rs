@@ -87,8 +87,8 @@ impl App {
                 "Settings                  Shortcut / microphone / limits".into(),
                 "Recordings                Recover pending audio / copy text".into(),
                 "Check setup               Desktop and microphone checks".into(),
-                "Start / restart Blab       Enable listener at desktop login".into(),
-                "Stop Blab                  Disable background listener".into(),
+                "Start / restart Balb       Enable listener at desktop login".into(),
+                "Stop Balb                  Disable background listener".into(),
             ],
             Page::Pool => self
                 .cfg
@@ -225,7 +225,7 @@ impl App {
         }
         save(&cfg)?;
         self.cfg = cfg;
-        self.status = "Saved. Restart Blab to apply shortcut/microphone changes.".into();
+        self.status = "Saved. Restart Balb to apply shortcut/microphone changes.".into();
         Ok(())
     }
 }
@@ -255,7 +255,7 @@ fn tui(cfg: Config) -> Result<()> {
     };
     if initial_issue {
         app.status =
-            "Some prerequisites need attention. Open Check setup before starting Blab.".into();
+            "Some prerequisites need attention. Open Check setup before starting Balb.".into();
     }
     let (tx, rx) = mpsc::channel();
     loop {
@@ -385,9 +385,9 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                             return;
                         }
                         let args = if start {
-                            vec!["--user", "enable", "blab.service"]
+                            vec!["--user", "enable", "balb.service"]
                         } else {
-                            vec!["--user", "disable", "--now", "blab.service"]
+                            vec!["--user", "disable", "--now", "balb.service"]
                         };
                         let result = Command::new("systemctl").args(args).output();
                         let mut lines = match result {
@@ -400,7 +400,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                         };
                         if start {
                             match Command::new("systemctl")
-                                .args(["--user", "restart", "blab.service"])
+                                .args(["--user", "restart", "balb.service"])
                                 .output()
                             {
                                 Ok(r) if r.status.success() => lines
@@ -535,7 +535,7 @@ fn draw(terminal: &mut DefaultTerminal, app: &App) -> Result<()> {
         let header = Paragraph::new(vec![
             Line::from(vec![
                 Span::styled(
-                    " Blab ",
+                    " Balb ",
                     Style::default()
                         .fg(Color::Black)
                         .bg(Color::Rgb(224, 122, 63))
@@ -777,13 +777,13 @@ pub fn run(args: &[String]) -> Result<()> {
     if args.first().is_some_and(|s| s == "--install") {
         doctor()?;
         crate::desktop::install()?;
-        println!("Installed Blab desktop launcher, icon, and user service.");
+        println!("Installed Balb desktop launcher, icon, and user service.");
         return Ok(());
     }
     if args.first().is_some_and(|s| s == "--import-keys") {
         let path = PathBuf::from(
             args.get(1)
-                .context("Usage: blab setup --import-keys FILE")?,
+                .context("Usage: balb setup --import-keys FILE")?,
         );
         let count = import_keys(&path, &cfg)?;
         save(&cfg)?;
@@ -794,7 +794,7 @@ pub fn run(args: &[String]) -> Result<()> {
         return Ok(());
     }
     if !io::stdin().is_terminal() {
-        bail!("Run blab setup in a terminal");
+        bail!("Run balb setup in a terminal");
     }
     save(&cfg)?;
     tui(cfg)

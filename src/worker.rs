@@ -53,8 +53,8 @@ pub fn record() -> Result<()> {
             );
             store::log("recording incomplete; audio and partial transcript retained");
             desktop::notify(
-                "Blab · recording saved for recovery",
-                "An audio or API error interrupted transcription. Run blab setup → Recover recordings.",
+                "Balb · recording saved for recovery",
+                "An audio or API error interrupted transcription. Run balb setup → Recover recordings.",
                 true,
             );
             Err(error)
@@ -78,7 +78,7 @@ fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
         interrupt(&stop);
     });
     desktop::notify(
-        "Blab · recording",
+        "Balb · recording",
         "Speak while holding Meta+Space. Release to finish.",
         false,
     );
@@ -126,7 +126,7 @@ fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
     if seconds < 0.15 || count == 0 {
         store::state(path, "empty", seconds, count)?;
         desktop::notify(
-            "Blab · too short",
+            "Balb · too short",
             "Hold the shortcut while speaking. The clipboard was kept.",
             false,
         );
@@ -140,7 +140,7 @@ pub fn retry(path: &Path) -> Result<()> {
     let root = config::state_dir().join("sessions").canonicalize()?;
     let path = path.canonicalize()?;
     if path.parent() != Some(root.as_path()) {
-        bail!("Choose a recording from Blab's sessions directory");
+        bail!("Choose a recording from Balb's sessions directory");
     }
     let runtime = config::runtime_dir()?;
     store::private_dir(&runtime)?;
@@ -170,7 +170,7 @@ fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
         store::state(path, "silent", seconds, count)?;
         audio::remove_audio(path)?;
         desktop::notify(
-            "Blab · no speech detected",
+            "Balb · no speech detected",
             "The clipboard was kept.",
             false,
         );
@@ -187,7 +187,7 @@ fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
         seconds
     ));
     desktop::notify(
-        "Blab · your yapping is ready",
+        "Balb · your yapping is ready",
         "Copied to clipboard. Ctrl+V wherever you like.",
         false,
     );
