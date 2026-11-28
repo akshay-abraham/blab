@@ -1,0 +1,28 @@
+# The Balb field guide
+
+Tiny app. Plenty of Linux out there. Here is the useful stuff without turning the front page into a manual.
+
+| You want to… | Go here |
+| --- | --- |
+| Install, configure, recover a recording | [The guide](GUIDE.md) |
+| See what has actually worked | [System and language checklist](SUPPORT.md) |
+| Understand the speed decisions and measurements | [Performance](PERFORMANCE.md) |
+| Test your weird Linux combination | [Contributor test checklist](TESTING.md) |
+| See planned desktops, APIs, and models | [Roadmap](ROADMAP.md) |
+| Send a fix or a compatibility report | [Contributing](../CONTRIBUTING.md) |
+| Understand keys, recordings, and clipboard privacy | [Security and privacy](../SECURITY.md) |
+
+## The whole idea
+
+```text
+keyboard held → your voice → Groq → clipboard → Ctrl+V
+keyboard idle → listener sleeps
+```
+
+## Honest labels
+
+- **Checked:** the named feature or system has implementation/evidence described beside it.
+- **Not yet tested:** please help establish whether that exact combination works.
+- **Planned:** code or integration work is still needed.
+
+One working laptop is a starting point. Test your setup, check its box when the core flow passes, and open a PR with versions, notes, and bug links. Small fixes and a little polish count too.

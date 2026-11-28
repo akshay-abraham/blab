@@ -1,4 +1,36 @@
-# Performance notes
+# Speed is the feature
+
+Your voice should feel like another key on the keyboard. This is where Balb spends its complexity budget.
+
+## The short trip
+
+```text
+hold       → native capture → bounded chunks → Groq, while you keep speaking
+release    → finish the tail → join in order → clipboard → worker exits
+between    → one listener, asleep until an event arrives
+```
+
+## Decisions we made for performance
+
+| Decision | Purpose | Trade-off / limit |
+| --- | --- | --- |
+| Rust core and native PipeWire recorder | Keep a browser runtime out of dictation | Runtime utilities still need to be installed |
+| One event-driven listener thread | Avoid timers and polling at idle | Something must stay alive to receive hold/release events |
+| Capture before HTTP initialization, notifications, and metadata flushing | Put the microphone ahead of setup work | End-to-end capture latency still needs a controlled benchmark |
+| A worker per recording, exiting afterward | Release active-processing memory after the job | A small process startup cost remains |
+| 25-second targets with a 20 ms energy envelope | Find quiet cuts with arithmetic, without another model | Hard cuts remain necessary during continuous speech |
+| Sequential uploads while recording | Keep useful work ahead of release without a request burst | A slow network can still build a disk backlog |
+| Bounded audio buffers and a disk queue | Keep long speeches from filling RAM | Disk writes are intentional; recovery is worth the I/O |
+| Word timestamps and local paragraph formatting | Stitch text without another LLM request | Formatting is heuristic; important text needs review |
+| Remote Groq inference | Avoid local model RAM, GPU work, and heat | Internet, provider latency, quotas, and charges apply |
+| Fixed current platform helpers | Avoid repeated OS/display-server branching in capture | Broader platform selection is future setup work |
+| SVG and Ratatui only during setup | Keep rendering work out of the listener | Setup has its own temporary memory footprint |
+| Change-driven TUI redraws and metadata-based terminal detection | Avoid needless rendering and stdin-consuming probes | Unknown terminals use the safe image fallback |
+| Cleanup at startup/after work | Avoid a permanent cleanup timer | Expired files can remain until the next activity |
+
+These are deliberate choices, not a claim that every instruction is optimal. Performance patches with reproducible measurements are welcome.
+
+## What we measured
 
 Measured on 2026-11-28, Fedora 45 KDE Plasma Wayland, x86_64. Release build with Rust 1.100.1, optimization level 3 and thin LTO. One local sample, with the shortcut registered and no recording active. These are observations, not universal guarantees.
 

@@ -16,6 +16,19 @@ Long rant? Groq Whisper transcribes chunks while you speak, with pauses near **2
 
 **Local idle-listener sample: 6.4 MiB RSS. One thread. Zero CPU ticks over 10 seconds.** [Numbers and limits](docs/PERFORMANCE.md).
 
+## Speed is the feature
+
+| We chose | So your laptop gets |
+| --- | --- |
+| Rust + native PipeWire capture | A recorder, not a browser engine |
+| One event-driven listener | Sleep between shortcuts; no idle polling |
+| Audio before setup work | Capture starts before HTTP setup and notifications |
+| Bounded, pause-aware chunks | Small buffers; transcription starts while you talk |
+| Workers that exit | Recording/API memory goes away after the job |
+| Groq inference + local formatting | No local model, GPU load, or extra formatting-model call |
+
+Setup, SVG rendering, and platform checks stay out of the recording loop. Recovery adds deliberate disk I/O so a network tantrum doesn't eat your rant. [Every decision, measurement, and trade-off](docs/PERFORMANCE.md).
+
 ## Install
 
 First release: **Fedora KDE Plasma on Wayland + Groq**. Requires Rust **1.89+** and a Groq API key.
