@@ -1,6 +1,6 @@
 # Support and test status
 
-The current Blab release targets **Groq + KDE Plasma on Wayland**. Broader Linux and provider support is a roadmap, not a compatibility guarantee. We welcome contributors to test, improve, and polish additional systems.
+The published Blab release targets **Groq + KDE Plasma on Wayland**. Broader Linux and provider support is a roadmap, not a compatibility guarantee. We welcome contributors to test, improve, and polish additional systems.
 
 ## Systems
 

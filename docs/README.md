@@ -9,6 +9,7 @@ Tiny app. Plenty of Linux out there. Here is the useful stuff without turning th
 | See what has actually worked | [System and language checklist](SUPPORT.md) |
 | Understand the speed decisions and measurements | [Performance](PERFORMANCE.md) |
 | Test your weird Linux combination | [Contributor test checklist](TESTING.md) |
+| Test the next candidate and see remaining work | [Release checklist](RELEASE-CHECKLIST.md) |
 | Release a new version or configure CI publishing | [Releasing](RELEASING.md) |
 | See planned desktops, APIs, and models | [Roadmap](ROADMAP.md) |
 | Send a fix or a compatibility report | [Contributing](../CONTRIBUTING.md) |

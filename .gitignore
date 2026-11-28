@@ -2,3 +2,6 @@
 *.env
 __pycache__/
 *.py[cod]
+
+# Desktop keyboard permission restore token
+paste-session.json

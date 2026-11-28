@@ -45,7 +45,7 @@ Checked items are implemented, with validation on the current Fedora KDE Wayland
 ## Platform setup: current checks and future adapter selection
 
 - [ ] Detect distribution/version, desktop/WM, display protocol, and available capabilities during setup.
-- [x] Block listener startup when prerequisite checks fail; offer copy-and-exit for missing-tool commands.
+- [x] Check prerequisites before listener startup; offer copy-and-exit for missing-tool commands and explicit session-only skipping without marking failures as passed.
 - [x] Suggest Fedora dnf and Arch pacman commands for missing tools, with copy-and-exit and a review notice. Package suggestions do not certify desktop support.
 - [ ] Add and validate Debian/Ubuntu, openSUSE, and other package suggestions.
 - [x] Label suggestions: **Suggested install command, review it for your distribution and version.** Do not execute package-manager commands automatically.

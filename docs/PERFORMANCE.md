@@ -24,8 +24,10 @@ between    → one listener, asleep until an event arrives
 | Word timestamps and local paragraph formatting | Stitch text without another LLM request | Formatting is heuristic; important text needs review |
 | Remote Groq inference | Avoid local model RAM, GPU work, and heat | Internet, provider latency, quotas, and charges apply |
 | Fixed current platform helpers | Avoid repeated OS/display-server branching in capture | Broader platform selection is future setup work |
-| Plain Ratatui setup without image rendering | Keep setup native and remove image dependencies | The terminal UI uses text and normal terminal colours |
-| Change-driven TUI redraws and native text rendering | Avoid needless rendering and image-protocol probes | The TUI shows a text header instead of rendering the icon |
+| Native Ratatui cards, waveform, and key hints | Keep the control center visual without an image or browser runtime | All visuals use ordinary terminal cells |
+| Event-driven TUI redraws, with a blocking idle event read | Avoid idle timers, animation loops, and image-protocol probes | Task-result polling runs only during an explicitly requested task |
+| Separate TUI process; no automatic probes on opening | Keep terminal rendering and diagnostics out of the listener's event loop | Checks and service actions run only when requested |
+| Stop capture directly on shortcut release | Avoid an intentional wait before finishing the recording | A brief accidental release ends the take too |
 | Cleanup at startup/after work | Avoid a permanent cleanup timer | Expired files can remain until the next activity |
 
 These are deliberate choices, not a claim that every instruction is optimal. Performance patches with reproducible measurements are welcome.
@@ -48,4 +50,4 @@ Measured binary SHA-256: `991bbc5fd31786ce1ed081b5d0f9bab58b3a7755635b9c34bf7e01
 
 Audio capture starts before HTTP-client initialization, notifications, and synchronous session-metadata flushing. Chunk boundaries use a 20 ms energy envelope near a 25-second target, searching for a pause from 23 seconds and forcing a boundary at 28 seconds. Completed chunks are transcribed while the user continues speaking.
 
-End-to-end keypress-to-audio latency, release-to-clipboard latency, and recording/upload peak memory still need a controlled benchmark. The requested PipeWire latency is 20 ms; that is not a claim of measured startup latency. The TUI uses a plain text header, with no image renderer or image-protocol probes.
+End-to-end keypress-to-audio latency, release-to-clipboard latency, and recording/upload peak memory still need a controlled benchmark. The requested PipeWire latency is 20 ms; that is not a claim of measured startup latency. The TUI runs in a separate process and uses terminal cells, without an image renderer or image-protocol probes. Its static waveform redraws on interaction, without a permanent animation loop.

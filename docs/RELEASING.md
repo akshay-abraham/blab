@@ -4,13 +4,14 @@ Every push to `main` and every pull request runs formatting, Clippy, synthetic/m
 
 ## Ship a release
 
-1. Update `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md`; commit and push to `main`.
-2. Wait for CI to pass.
-3. Push a matching version tag:
+1. Review the [manual candidate checklist](RELEASE-CHECKLIST.md), record actual test evidence and remaining gaps, and obtain explicit maintainer approval.
+2. Update `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md`; commit and push to `main`.
+3. Wait for CI to pass.
+4. Push a matching version tag:
 
 ```sh
-git tag -a v0.1.3 -m 'Blab 0.1.3'
-git push origin v0.1.3
+git tag -a v0.2.0 -m 'Blab 0.2.0'
+git push origin v0.2.0
 ```
 
 The tag workflow reruns checks, verifies the tag matches Cargo and belongs to `main`, builds on Ubuntu 24.04, and creates a GitHub release containing the Linux x86_64 binary, license, README, and SHA-256 checksums. The binary requires glibc 2.39 or newer; Cargo installation remains the recommended portable route. A successful build does not certify additional desktops or distributions.

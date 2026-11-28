@@ -3,6 +3,7 @@ mod audio;
 mod config;
 mod desktop;
 mod groq;
+mod paste;
 mod pause;
 mod setup;
 mod store;
@@ -25,7 +26,7 @@ fn run() -> anyhow::Result<()> {
     match args.first().map(String::as_str).unwrap_or("dashboard") {
         "daemon" | "server" => desktop::daemon(),
         "worker" => worker::record(),
-        "start" | "stop" | "status" => {
+        "start" | "stop" | "status" | "paste-status" => {
             println!("{}", desktop::control(&args[0])?);
             Ok(())
         }
@@ -53,7 +54,7 @@ fn run() -> anyhow::Result<()> {
         }
         "help" | "--help" | "-h" => {
             println!(
-                "Blab · Hold to speak. Release to copy.\n\n  blab                Control center: keys, settings, checks, recovery\n  blab setup          Guided onboarding: checks, shortcut, API key\n  blab doctor         Check this desktop's prerequisites\n  blab daemon         Listen for the configured hold shortcut\n  blab status         Show idle / recording / processing\n  blab start          Start recording through the running listener\n  blab stop           Stop recording and finish transcription\n  blab keys           Check each key (never prints full keys)\n  blab retry          Open saved audio and retry actions\n  blab retry DIR      Resume a particular saved recording\n  blab copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. Clipboard first; best-effort automatic paste.\nConfig: ~/.config/blab/  Data/logs: ~/.local/state/blab/\nLicense: GPL-3.0-only"
+                "Blab · Hold to speak. Release to copy.\n\n  blab                Control center: keys, settings, checks, recovery\n  blab setup          Guided onboarding: checks, shortcut, API key\n  blab doctor         Check this desktop's prerequisites\n  blab daemon         Listen for the configured hold shortcut\n  blab status         Show idle / recording / processing\n  blab paste-status   Check native keyboard-paste permission\n  blab start          Start recording through the running listener\n  blab stop           Stop recording and finish transcription\n  blab keys           Check each key (never prints full keys)\n  blab retry          Open saved audio and retry actions\n  blab retry DIR      Resume a particular saved recording\n  blab copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. Clipboard first; best-effort automatic paste.\nConfig: ~/.config/blab/  Data/logs: ~/.local/state/blab/\nLicense: GPL-3.0-only"
             );
             Ok(())
         }

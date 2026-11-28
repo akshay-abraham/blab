@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.1.3: 2026-11-28
+## 0.2.0: 2026-11-28
+
+- Replace the optional ydotool path with a keyboard-only desktop portal session and clipboard-first native Paste key delivery.
+- Keep the listener responsive during authorization and input delivery, invalidate pending paste after a new hold or screen lock, and release the key after errors/timeouts.
+- Add `blab paste-status` and show permission status in diagnostics.
+- Add **s** to skip dependency checks for the current setup session.
+- Remove the 150 ms key-release grace: stop capture immediately when the desktop reports release.
+- Refresh the native TUI with rounded cards, an orange waveform, onboarding steps, and clearer keyboard hints.
+- Add a privacy and permissions page with the source link, Groq network use, and local storage boundaries.
+- Open the control center without probing the desktop or listener; block on terminal events at idle and run requested checks in a background task.
+- Release after maintainer acceptance of the local 0.2.0-rc.2 build on Fedora KDE Wayland. Broader platform, language, lifecycle, and failure validation remain open.
+
+## Portal fix included in 0.2.0
 
 - Fix repeated setup checks incorrectly reporting an installed Global Shortcuts portal as missing. Each short-lived check now owns a fresh D-Bus connection.
 - Distinguish an unreachable portal from a missing KDE backend; avoid unnecessary reinstall suggestions.

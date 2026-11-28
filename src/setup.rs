@@ -12,13 +12,6 @@ use crossterm::{
     },
     execute,
 };
-use ratatui::{
-    DefaultTerminal,
-    layout::{Constraint, Layout, Rect},
-    style::{Color, Style, Stylize},
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
-};
 use std::{
     fs,
     io::{self, IsTerminal},
@@ -26,6 +19,8 @@ use std::{
     process::Command,
 };
 use std::{sync::mpsc, time::Duration};
+
+mod ui;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
@@ -36,6 +31,7 @@ enum Page {
     Recovery,
     Recording,
     Report,
+    Privacy,
 }
 #[derive(Clone, Copy)]
 enum Field {
@@ -71,9 +67,11 @@ struct App {
     onboarding_step: usize,
     install_command: Option<String>,
     recording: Option<PathBuf>,
+    checks_skipped: bool,
 }
 enum Task {
     Report(Vec<String>),
+    Checks(Vec<String>),
 }
 impl App {
     fn go(&mut self, page: Page) {
@@ -91,6 +89,19 @@ impl App {
         let (page, selected) = self.history.pop().unwrap_or((Page::Home, 0));
         self.page = page;
         self.selected = selected;
+    }
+    fn skip_checks(&mut self) {
+        self.checks_skipped = true;
+        self.install_command = None;
+        if self.page == Page::Report {
+            self.back();
+        }
+        if self.page == Page::Onboarding && self.onboarding_step == 0 {
+            self.onboarding_step = 1;
+        }
+        self.status =
+            "Checks skipped for this setup session. Required tools are still needed to record."
+                .into();
     }
     fn input(&mut self, field: Field, label: &str, value: String, hidden: bool) {
         let cursor = value.len();
@@ -112,6 +123,7 @@ impl App {
                 "Check setup               Desktop and microphone checks".into(),
                 "Start / restart Blab       Enable listener at desktop login".into(),
                 "Stop Blab                  Disable background listener".into(),
+                "Privacy & permissions     What leaves your laptop, and why".into(),
             ],
             Page::Pool => self
                 .cfg
@@ -189,6 +201,7 @@ impl App {
                 "Open audio folder       Browse this take's saved WAV chunks".into(),
             ],
             Page::Report => self.report.clone(),
+            Page::Privacy => vec![],
         }
     }
     fn submit(&mut self, input: Input) -> Result<()> {
@@ -275,15 +288,13 @@ fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
         }
     }
     let _restore = Restore;
-    let initial_checks = doctor_lines();
-    let initial_issue = has_issues(&initial_checks);
     let mut app = App {
         cfg,
         page: Page::Home,
         selected: 0,
         input: None,
         status: "Clipboard first. Automatic paste when available. Your text stays saved.".into(),
-        report: initial_checks,
+        report: vec![],
         health: vec![],
         sessions: vec![],
         busy: false,
@@ -291,6 +302,7 @@ fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
         onboarding_step: 0,
         install_command: None,
         recording: None,
+        checks_skipped: false,
     };
     if onboarding || !app.cfg.setup_complete {
         app.page = Page::Onboarding;
@@ -301,11 +313,6 @@ fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
         app.sessions = worker::sessions()?;
         app.status =
             "Your thoughts have a safety net. Choose a take, then Retry transcription.".into();
-    }
-    if initial_issue {
-        app.install_command = suggested_install(&app.report);
-        app.status =
-            "Some prerequisites need attention. Open Check setup before starting Blab.".into();
     }
     let (tx, rx) = mpsc::channel();
     let mut redraw = true;
@@ -326,14 +333,27 @@ fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
                     app.go(Page::Report);
                     app.status = "Finished. Left arrow or Esc goes back.".into();
                 }
+                Task::Checks(lines) => {
+                    app.busy = false;
+                    if app.page == Page::Onboarding && !has_issues(&lines) {
+                        app.onboarding_step = 1;
+                        app.status = "Desktop checked. Time to claim your shortcut.".into();
+                    } else {
+                        app.install_command = suggested_install(&lines);
+                        app.report = lines;
+                        app.go(Page::Report);
+                        app.status =
+                            "Check complete. Installed does not always mean reachable.".into();
+                    }
+                }
             }
         }
         if redraw {
-            draw(&mut terminal, &mut app)?;
+            ui::draw(&mut terminal, &mut app)?;
             redraw = false;
         }
-        // This timer runs only while setup is open. The background listener has no polling loop.
-        if !event::poll(Duration::from_millis(if app.busy { 100 } else { 1000 }))? {
+        // Idle TUI blocks on terminal events. Only an explicit task needs result polling.
+        if app.busy && !event::poll(Duration::from_millis(100))? {
             continue;
         }
         let event = event::read()?;
@@ -437,6 +457,14 @@ fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
             }
             continue;
         }
+        if key.code == KeyCode::Char('s')
+            && !app.busy
+            && ((app.page == Page::Report && has_issues(&app.report))
+                || (app.page == Page::Onboarding && app.onboarding_step == 0))
+        {
+            app.skip_checks();
+            continue;
+        }
         if key.code == KeyCode::Char('c') && app.page == Page::Report {
             if let Some(command) = &app.install_command {
                 match crate::desktop::clipboard(command) {
@@ -481,17 +509,14 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
         app.status = "Task is still running. You can navigate while it finishes.".into();
         return Ok(());
     }
+    if key == KeyCode::Char('p') && app.page != Page::Privacy {
+        app.go(Page::Privacy);
+        return Ok(());
+    }
     match app.page {
         Page::Onboarding if key == KeyCode::Enter => match app.onboarding_step {
             0 => {
-                let checks = doctor_lines();
-                if has_issues(&checks) {
-                    app.install_command = suggested_install(&checks);
-                    app.report = checks;
-                    app.go(Page::Report);
-                } else {
-                    app.onboarding_step = 1;
-                }
+                check_desktop(app, tx);
             }
             1 => app.input(
                 Field::Shortcut,
@@ -529,9 +554,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                 app.go(Page::Recovery);
             }
             3 => {
-                app.report = doctor_lines();
-                app.install_command = suggested_install(&app.report);
-                app.go(Page::Report);
+                check_desktop(app, tx);
             }
             4 | 5 => {
                 let start = app.selected == 4;
@@ -540,6 +563,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                     save(&app.cfg)?;
                 }
                 let tx = tx.clone();
+                let skip_checks = app.checks_skipped;
                 app.busy = true;
                 app.status = if start {
                     "Starting listener. Confirm KDE's shortcut dialog if shown."
@@ -548,7 +572,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                 }
                 .into();
                 std::thread::spawn(move || {
-                    if start {
+                    if start && !skip_checks {
                         let checks = doctor_lines();
                         if has_issues(&checks) {
                             let _ = tx.send(Task::Report(checks));
@@ -588,6 +612,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                     let _ = tx.send(Task::Report(lines));
                 });
             }
+            6 => app.go(Page::Privacy),
             _ => {}
         },
         Page::Pool => match key {
@@ -726,91 +751,13 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
     }
     Ok(())
 }
-fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
-    let accent = Color::Rgb(224, 122, 63);
-    let muted = Color::Gray;
-    terminal.draw(|frame| {
-        let area = frame.area();
-        if area.width < 80 || area.height < 24 {
-            let text = format!("\nBlab needs a little elbow room.\n\nResize your terminal to at least 80 columns × 24 rows.\nCurrent size: {} × {}\n\nYour place is saved. q or Ctrl+C exits.", area.width, area.height);
-            frame.render_widget(Paragraph::new(text).centered().wrap(Wrap {trim:false}).block(Block::bordered().title("Resize terminal")), area);
-            return;
-        }
-        let areas = Layout::vertical([Constraint::Length(3), Constraint::Min(8), Constraint::Length(4)]).split(area);
-        let header = Paragraph::new(Line::from(vec![
-            Span::styled(" Blab ", Style::default().fg(accent).bold()),
-            Span::styled("  Your mouth just got a keybinding.", Style::default().fg(muted)),
-        ])).block(Block::default().borders(Borders::BOTTOM).border_style(Style::default().fg(Color::DarkGray)));
-        frame.render_widget(header, areas[0]);
-        if app.page == Page::Onboarding {
-            let (title, detail, action) = match app.onboarding_step {
-                0 => ("A keyboard for your voice", "Hold a shortcut. Say the thing. Release.\nBlab saves your words, copies them, and tries to paste.\n\nFirst, let's check this desktop. Then choose your shortcut\nand add a Groq API key. Audio is sent to Groq for transcription.", "Check this desktop".to_string()),
-                1 => ("Make it your shortcut", "Choose a combination you can comfortably hold while speaking.\nKDE will ask you to approve it when the listener starts.", format!("Choose shortcut: {}", app.cfg.shortcut)),
-                2 => ("Give your voice somewhere to go", "Blab uses Groq Whisper. Your API key stays in a private local file.\nYou can add, remove, or check keys later from the control center.", if app.cfg.keys().is_ok() {"Use saved API keys".into()} else {"Add a Groq API key".into()}),
-                _ => ("You're ready to yap", "The tiny shortcut listener can start at login.\nThe microphone and transcription worker run only when needed.\n\nYour transcript is saved before clipboard delivery.\nIf automatic paste is unavailable, Ctrl+V is always your next move.", format!("Start Blab with {}", app.cfg.shortcut)),
-            };
-            let mut lines = vec![
-                Line::from(format!("Step {} of 4", app.onboarding_step+1)).fg(muted),
-                Line::from(""), Line::from(title).fg(accent).bold(), Line::from(""),
-            ];
-            lines.extend(detail.lines().map(Line::from));
-            lines.push(Line::from(""));
-            lines.push(Line::from(format!("→  {action}")).fg(accent));
-            let block = Block::bordered().title(" Welcome to Blab ").border_style(Style::default().fg(Color::DarkGray));
-            let inner = block.inner(areas[1]);
-            frame.render_widget(block, areas[1]);
-            frame.render_widget(Paragraph::new(lines).wrap(Wrap {trim:false}), Rect {x:inner.x+2, y:inner.y+1, width:inner.width.saturating_sub(4),height:inner.height.saturating_sub(2)});
-        } else {
-            let title = match app.page {
-                Page::Home => " Control center ",
-                Page::Pool => " API keys ",
-                Page::Settings => " Settings ",
-                Page::Recovery => " Saved recordings: choose a take ",
-                Page::Recording => " Your saved take ",
-                _ => " Results ",
-            };
-            let rows = app.rows();
-            let empty = rows.is_empty();
-            let items:Vec<_> = rows.into_iter().map(|row| {
-                let color = if row.starts_with("OK") {Color::Green} else if row.starts_with("MISSING") || row.starts_with("CHECK") {Color::Yellow} else {Color::Reset};
-                ListItem::new(row).style(Style::default().fg(color))
-            }).collect();
-            let list = List::new(items).block(Block::bordered().title(title).border_style(Style::default().fg(Color::DarkGray)))
-                .highlight_style(Style::default().fg(accent).bold()).highlight_symbol(" › ");
-            let mut state = ListState::default().with_selected((!empty).then_some(app.selected));
-            frame.render_stateful_widget(list, areas[1], &mut state);
-            if empty { frame.render_widget(Paragraph::new("No entries yet.").fg(muted), Rect {x:areas[1].x+3,y:areas[1].y+2,width:areas[1].width.saturating_sub(6),height:1}); }
-        }
-        let page_help = match app.page {
-            Page::Pool => "a add · i import · d remove · h health · r reset cooldowns",
-            Page::Settings => "→ or Enter edit · ← or Esc back",
-            Page::Recovery => "↑ ↓ choose take · → or Enter open actions · ← or Esc back",
-            Page::Recording => "↑ ↓ choose action · → or Enter run · ← or Esc back",
-            Page::Report if app.install_command.is_some() => "c copy suggested install command and exit · q exit and show command",
-            Page::Onboarding => "→ or Enter continue · ← or Esc back",
-            _ => "↑ ↓ choose · → or Enter open · ← or Esc back",
-        };
-        let footer = Paragraph::new(vec![
-            Line::from(app.status.as_str()),
-            Line::from(vec![Span::styled(page_help,Style::default().fg(muted)),Span::styled(" · q quit",Style::default().fg(Color::DarkGray))]),
-        ]).wrap(Wrap{trim:false}).block(Block::default().borders(Borders::TOP).border_style(Style::default().fg(Color::DarkGray)));
-        frame.render_widget(footer, areas[2]);
-        if let Some(input) = &app.input {
-            let width=area.width.saturating_sub(4).min(90);
-            let popup=Rect{x:(area.width-width)/2,y:(area.height-8)/2,width,height:8};
-            frame.render_widget(Clear,popup);
-            let available=width.saturating_sub(5) as usize;
-            let before = &input.value[..input.cursor];
-            let skipped=before.chars().count().saturating_sub(available/2);
-            let visible:String=input.value.chars().skip(skipped).take(available).map(|ch|if input.hidden {'•'}else{ch}).collect();
-            let prefix:String=before.chars().skip(skipped).map(|ch|if input.hidden {'•'}else{ch}).collect();
-            frame.render_widget(Paragraph::new(vec![Line::from(input.label.as_str()).fg(accent),Line::from(""),Line::from(visible),Line::from(""),Line::from("← → move cursor · Enter save · Esc cancel").fg(muted)])
-                .block(Block::bordered().title(" Edit ").border_style(Style::default().fg(accent))),popup);
-            let cursor=Line::from(prefix).width().min(available) as u16;
-            frame.set_cursor_position((popup.x+1+cursor,popup.y+3));
-        }
-    })?;
-    Ok(())
+fn check_desktop(app: &mut App, tx: &mpsc::Sender<Task>) {
+    let tx = tx.clone();
+    app.busy = true;
+    app.status = "Checking this desktop. No microphone recording is started.".into();
+    std::thread::spawn(move || {
+        let _ = tx.send(Task::Checks(doctor_lines()));
+    });
 }
 fn recording_age(created: u64) -> String {
     let seconds = store::now().saturating_sub(created);
@@ -976,6 +923,16 @@ fn doctor_lines() -> Vec<String> {
         kde_backend_installed(),
         kde,
     ));
+    lines.push(match crate::desktop::control("paste-status").as_deref() {
+        Ok("ready") => "OK  Automatic paste: desktop keyboard permission granted".into(),
+        Ok("permission-pending") => {
+            "INFO  Automatic paste is waiting for desktop keyboard permission".into()
+        }
+        Ok(reply) if reply.starts_with("permission-unavailable") => {
+            format!("INFO  Automatic paste: {reply}. Clipboard delivery remains available")
+        }
+        _ => "INFO  Automatic paste permission is checked when the listener starts".into(),
+    });
     if let Some(command) = suggested_install(&lines) {
         lines.push("Suggested install command: review for your distribution and version.".into());
         lines.push(command);

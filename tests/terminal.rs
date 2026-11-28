@@ -50,6 +50,12 @@ impl Terminal {
         command
             .args(args)
             .env("TERM", "xterm-256color")
+            .env("HOME", root.join("home"))
+            .env("XDG_RUNTIME_DIR", root.join("runtime"))
+            .env(
+                "DBUS_SESSION_BUS_ADDRESS",
+                format!("unix:path={}", root.join("no-desktop-bus").display()),
+            )
             .env("XDG_CONFIG_HOME", root.join("config"))
             .env("XDG_STATE_HOME", root.join("state"))
             .stdin(Stdio::from(slave.try_clone().unwrap()))
@@ -185,6 +191,12 @@ fn onboarding_navigation_hidden_input_and_retry_access() {
         terminal.wait_for("Resizeterminal");
         terminal.resize(30, 110);
         terminal.wait_for("Step1of4");
+        terminal.send(b"\x1b[C");
+        terminal.wait_for("CHECKGlobalShortcutsportal");
+        terminal.wait_for("sskipchecks");
+        terminal.send(b"s");
+        terminal.wait_for("Step2of4");
+        terminal.send(b"\x1b[D");
         terminal.send(b"\x1b[D");
         terminal.wait_for("Controlcenter");
         terminal.send(b"\x1b[C");
@@ -229,6 +241,15 @@ fn onboarding_navigation_hidden_input_and_retry_access() {
         let mut terminal = Terminal::spawn(&root.0, &[], 30, 110);
         terminal.wait_for("Controlcenter");
         assert!(!terminal.screen().contains("Step1of4"));
+        // Opening the control center must work without a desktop bus or listener.
+        assert!(!terminal.screen().contains("GlobalShortcutsportal"));
+        terminal.send(b"p");
+        terminal.wait_for("Privacy&permissions");
+        terminal.wait_for("https://github.com/akshay-abraham/blab");
+        terminal.wait_for("unencrypted");
+        terminal.resize(24, 80);
+        terminal.read_for(Duration::from_millis(100));
+        terminal.send(b"\x1b[D");
         terminal.send(b"q");
         terminal.finish();
     }
