@@ -50,6 +50,8 @@ impl Terminal {
         command
             .args(args)
             .env("TERM", "xterm-256color")
+            .env("HOME", root.join("home"))
+            .env("XDG_RUNTIME_DIR", root.join("runtime"))
             .env(
                 "DBUS_SESSION_BUS_ADDRESS",
                 format!("unix:path={}", root.join("no-desktop-bus").display()),
