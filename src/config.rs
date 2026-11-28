@@ -39,7 +39,7 @@ impl Config {
     pub fn load() -> Result<Self> {
         let path = config_dir().join("config.toml");
         let cfg: Self = if path.exists() {
-            toml::from_str(&fs::read_to_string(path)?).context("Invalid Vox config.toml")?
+            toml::from_str(&fs::read_to_string(path)?).context("Invalid Blab config.toml")?
         } else {
             Self::default()
         };
@@ -74,7 +74,7 @@ impl Config {
             .filter(|v| seen.insert(v.clone()))
             .collect();
         if keys.is_empty() {
-            bail!("No Groq keys. Add GROQ_API_KEY to ~/.config/vox/keys.env");
+            bail!("No Groq keys. Add GROQ_API_KEY to ~/.config/blab/keys.env");
         }
         Ok(keys)
     }
@@ -105,17 +105,17 @@ fn xdg(name: &str, fallback: &str) -> PathBuf {
         })
 }
 pub fn config_dir() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config").join("vox")
+    xdg("XDG_CONFIG_HOME", ".config").join("blab")
 }
 pub fn state_dir() -> PathBuf {
-    xdg("XDG_STATE_HOME", ".local/state").join("vox")
+    xdg("XDG_STATE_HOME", ".local/state").join("blab")
 }
 pub fn runtime_dir() -> Result<PathBuf> {
     Ok(PathBuf::from(
         std::env::var_os("XDG_RUNTIME_DIR")
             .context("XDG_RUNTIME_DIR is missing; run in your desktop session")?,
     )
-    .join("vox"))
+    .join("blab"))
 }
 
 #[cfg(test)]

@@ -14,7 +14,7 @@ fn main() {
         libc::umask(0o077);
     }
     if let Err(error) = run() {
-        eprintln!("Vox: {error:#}");
+        eprintln!("Blab: {error:#}");
         store::log("command failed; diagnostic printed to invoking terminal");
         std::process::exit(1);
     }
@@ -38,7 +38,7 @@ fn run() -> anyhow::Result<()> {
         }
         "retry" => {
             worker::retry(&std::path::PathBuf::from(args.get(1).ok_or_else(|| {
-                anyhow::anyhow!("Usage: vox retry SESSION_DIRECTORY")
+                anyhow::anyhow!("Usage: blab retry SESSION_DIRECTORY")
             })?))
         }
         "copy" => {
@@ -47,15 +47,15 @@ fn run() -> anyhow::Result<()> {
         }
         "doctor" => setup::doctor(),
         "version" | "--version" => {
-            println!("Vox {} · GPLv3", env!("CARGO_PKG_VERSION"));
+            println!("Blab {} · GPLv3", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         "help" | "--help" | "-h" => {
             println!(
-                "Vox · Hold to speak. Release to copy.\n\n  vox setup          Terminal setup, key pool, health checks, recovery\n  vox doctor         Check this desktop's prerequisites\n  vox daemon         Listen for the configured hold shortcut\n  vox status         Show idle / recording / processing\n  vox start          Start recording through the running listener\n  vox stop           Stop recording and finish transcription\n  vox keys           Check each key (never prints full keys)\n  vox retry DIR      Resume a saved recording\n  vox copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. No automatic typing.\nConfig: ~/.config/vox/  Data/logs: ~/.local/state/vox/\nLicense: GPL-3.0-only"
+                "Blab · Hold to speak. Release to copy.\n\n  blab setup          Terminal setup, key pool, health checks, recovery\n  blab doctor         Check this desktop's prerequisites\n  blab daemon         Listen for the configured hold shortcut\n  blab status         Show idle / recording / processing\n  blab start          Start recording through the running listener\n  blab stop           Stop recording and finish transcription\n  blab keys           Check each key (never prints full keys)\n  blab retry DIR      Resume a saved recording\n  blab copy           Copy the latest transcript again\n\nDefault shortcut: Meta+Space. No automatic typing.\nConfig: ~/.config/blab/  Data/logs: ~/.local/state/blab/\nLicense: GPL-3.0-only"
             );
             Ok(())
         }
-        _ => anyhow::bail!("Unknown command; run vox help"),
+        _ => anyhow::bail!("Unknown command; run blab help"),
     }
 }

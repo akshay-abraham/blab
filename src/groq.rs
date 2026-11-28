@@ -60,6 +60,8 @@ pub struct Pool {
     states: Vec<KeyState>,
     current: usize,
     next: Instant,
+    #[cfg(test)]
+    endpoint: String,
 }
 impl Pool {
     pub fn new(cfg: &Config) -> Result<Self> {
@@ -89,12 +91,14 @@ impl Pool {
                 .connect_timeout(Duration::from_secs(10))
                 .timeout(Duration::from_secs(90))
                 .redirect(reqwest::redirect::Policy::none())
-                .user_agent("vox/0.1.0")
+                .user_agent("blab/0.1.0")
                 .build()?,
             states,
             keys,
             current: 0,
             next: Instant::now(),
+            #[cfg(test)]
+            endpoint: BASE.into(),
         })
     }
     pub fn health(&self, model: &str) -> Vec<String> {
@@ -152,11 +156,11 @@ impl Pool {
                     .map(|s| s.until)
                     .min()
                 else {
-                    bail!("No usable Groq keys; open vox setup to check the pool");
+                    bail!("No usable Groq keys; open blab setup to check the pool");
                 };
                 let wait = until.saturating_sub(store::now());
                 if wait > 120 {
-                    bail!("All keys are cooling down; audio saved for vox retry");
+                    bail!("All keys are cooling down; audio saved for blab retry");
                 }
                 thread::sleep(Duration::from_secs(wait.max(1)));
                 continue;
@@ -177,7 +181,7 @@ impl Pool {
             self.next = Instant::now() + Duration::from_millis(3100);
             let response = self
                 .client
-                .post(format!("{BASE}/audio/transcriptions"))
+                .post(format!("{}/audio/transcriptions", self.endpoint()))
                 .bearer_auth(&self.keys[self.current])
                 .multipart(form)
                 .send();
@@ -199,7 +203,7 @@ impl Pool {
                         chunk.index,
                         self.current + 1
                     ));
-                    return Ok(extract(result, chunk));
+                    return extract(result, chunk);
                 }
                 Ok(r) if [401, 403].contains(&r.status().as_u16()) => {
                     store::log(&format!(
@@ -224,7 +228,7 @@ impl Pool {
                     ));
                     if tries == 0 {
                         crate::desktop::notify(
-                            "Vox · waiting for Groq",
+                            "Blab · waiting for Groq",
                             "Audio is safe. Retrying after a temporary API limit or service error.",
                             false,
                         );
@@ -234,7 +238,7 @@ impl Pool {
                     self.persist();
                     if tries >= (self.keys.len() as u32 * 2 + 4).min(64) {
                         bail!(
-                            "Groq is unavailable or its quota is exhausted; audio saved for vox retry"
+                            "Groq is unavailable or its quota is exhausted; audio saved for blab retry"
                         );
                     }
                     // Only this key cools down. Other eligible keys remain available.
@@ -257,7 +261,21 @@ impl Pool {
         }
     }
     fn persist(&self) {
+        #[cfg(test)]
+        if self.endpoint != BASE {
+            return;
+        }
         let _ = store::json(&crate::config::state_dir().join("pool.json"), &self.states);
+    }
+    fn endpoint(&self) -> &str {
+        #[cfg(test)]
+        {
+            &self.endpoint
+        }
+        #[cfg(not(test))]
+        {
+            BASE
+        }
     }
 }
 fn random_index(len: usize) -> Result<usize> {
@@ -276,10 +294,10 @@ pub fn retry_delay(header: Option<&str>, attempt: u32) -> Duration {
                 + Duration::from_millis(jitter)
         })
 }
-fn extract(result: Response, chunk: &Chunk) -> Vec<Piece> {
+fn extract(result: Response, chunk: &Chunk) -> Result<Vec<Piece>> {
     let offset = chunk.start_seconds;
     if !result.words.is_empty() {
-        return result
+        return Ok(result
             .words
             .into_iter()
             .filter(|w| {
@@ -296,10 +314,10 @@ fn extract(result: Response, chunk: &Chunk) -> Vec<Piece> {
                     end: offset + w.end,
                 })
             })
-            .collect();
+            .collect());
     }
     if !result.segments.is_empty() {
-        return result
+        return Ok(result
             .segments
             .into_iter()
             .filter(|s| {
@@ -310,17 +328,21 @@ fn extract(result: Response, chunk: &Chunk) -> Vec<Piece> {
                 start: offset + s.start.max(chunk.trim_seconds),
                 end: offset + s.end,
             })
-            .collect();
+            .collect());
     }
     // First chunks may legitimately have no timing metadata; overlap requires it.
     if chunk.trim_seconds == 0.0 && !result.text.trim().is_empty() {
-        vec![Piece {
+        Ok(vec![Piece {
             text: result.text.trim().into(),
             start: offset,
             end: offset + chunk.duration_seconds,
-        }]
+        }])
+    } else if !result.text.trim().is_empty() {
+        bail!(
+            "Groq omitted word/segment timestamps; preserving audio rather than dropping overlapped speech"
+        )
     } else {
-        vec![]
+        Ok(vec![])
     }
 }
 
@@ -372,6 +394,100 @@ pub fn save_result(path: &Path, chunk: &Chunk, pieces: &[Piece]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn chunk() -> Chunk {
+        Chunk {
+            index: 0,
+            file: "chunk.wav".into(),
+            start_seconds: 0.0,
+            trim_seconds: 0.0,
+            duration_seconds: 1.0,
+            silent: false,
+        }
+    }
+    #[test]
+    fn missing_overlap_timestamps_are_recoverable_errors() {
+        let mut c = chunk();
+        c.trim_seconds = 1.0;
+        let result = Response {
+            text: "Do not silently drop this".into(),
+            ..Default::default()
+        };
+        assert!(extract(result, &c).is_err());
+    }
+    #[test]
+    fn http_auth_failure_disables_only_rejected_key_then_fails_over() {
+        use std::{
+            io::{Read, Write},
+            net::TcpListener,
+        };
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", server.local_addr().unwrap());
+        let peer = thread::spawn(move || {
+            let mut auths = Vec::new();
+            for code in [401, 200] {
+                let (mut socket, _) = server.accept().unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut request = Vec::new();
+                let mut buf = [0; 2048];
+                loop {
+                    let n = socket.read(&mut buf).unwrap();
+                    assert!(n > 0);
+                    request.extend_from_slice(&buf[..n]);
+                    if let Some(pos) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&request[..pos]);
+                        let length: usize = headers
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse().unwrap())
+                            })
+                            .unwrap_or(0);
+                        if request.len() >= pos + 4 + length {
+                            auths.push(
+                                headers
+                                    .lines()
+                                    .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
+                                    .unwrap()
+                                    .to_string(),
+                            );
+                            break;
+                        }
+                    }
+                }
+                let body = if code == 200 {
+                    r#"{"text":"works","words":[{"word":"works","start":0,"end":1}]}"#
+                } else {
+                    r#"{"error":{"message":"test rejection"}}"#
+                };
+                write!(socket,"HTTP/1.1 {code} Test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+            }
+            auths
+        });
+        let dir = std::env::temp_dir().join(format!("blab-http-test-{}", std::process::id()));
+        store::private_dir(&dir).unwrap();
+        store::atomic(&dir.join("chunk.wav"), &crate::audio::wav(&[0; 160])).unwrap();
+        let mut pool = Pool {
+            client: Client::builder()
+                .no_proxy()
+                .timeout(Duration::from_secs(5))
+                .build()
+                .unwrap(),
+            keys: vec!["fake-a".into(), "fake-b".into()],
+            states: vec![KeyState::default(); 2],
+            current: 0,
+            next: Instant::now(),
+            endpoint,
+        };
+        let pieces = pool.transcribe(&dir, &chunk(), &Config::default()).unwrap();
+        assert_eq!(render(&pieces), "works");
+        assert_eq!(pool.states.iter().filter(|s| s.disabled).count(), 1);
+        let auths = peer.join().unwrap();
+        assert_ne!(auths[0], auths[1]);
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn overlap_uses_timestamps_not_repeated_word_deletion() {
         let response = Response {
@@ -408,7 +524,7 @@ mod tests {
             duration_seconds: 46.0,
             silent: false,
         };
-        let pieces = extract(response, &chunk);
+        let pieces = extract(response, &chunk).unwrap();
         assert_eq!(render(&pieces), "very very good.");
         assert_eq!(pieces[0].start, 45.0);
     }

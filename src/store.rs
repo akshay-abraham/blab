@@ -41,25 +41,28 @@ pub fn atomic(path: &Path, data: &[u8]) -> Result<()> {
 pub fn json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     atomic(path, &serde_json::to_vec_pretty(value)?)
 }
+#[cfg(test)]
+pub fn log(_message: &str) {}
+#[cfg(not(test))]
 pub fn log(message: &str) {
     // Only callers' fixed diagnostics and status codes; never audio, text, keys, or HTTP bodies.
     let _ = (|| -> Result<()> {
         let dir = config::state_dir().join("logs");
         private_dir(&dir)?;
         let _guard = Lock::acquire(&dir.join(".lock"))?;
-        let path = dir.join("vox.log");
+        let path = dir.join("blab.log");
         if fs::metadata(&path).is_ok_and(|m| m.len() >= 1024 * 1024) {
-            let _ = fs::remove_file(dir.join("vox.log.4"));
+            let _ = fs::remove_file(dir.join("blab.log.4"));
             for i in (1..4).rev() {
                 let _ = fs::rename(
-                    dir.join(format!("vox.log.{i}")),
-                    dir.join(format!("vox.log.{}", i + 1)),
+                    dir.join(format!("blab.log.{i}")),
+                    dir.join(format!("blab.log.{}", i + 1)),
                 );
             }
-            let _ = fs::rename(&path, dir.join("vox.log.1"));
+            let _ = fs::rename(&path, dir.join("blab.log.1"));
         }
         for entry in fs::read_dir(&dir)?.flatten() {
-            if entry.file_name().to_string_lossy().starts_with("vox.log.")
+            if entry.file_name().to_string_lossy().starts_with("blab.log.")
                 && entry
                     .metadata()?
                     .modified()?
@@ -92,7 +95,7 @@ impl Lock {
             .open(path)?;
         // SAFETY: valid open file descriptor; the lock lives as long as this File.
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            bail!("Vox is already running or this recording is busy");
+            bail!("Blab is already running or this recording is busy");
         }
         Ok(Self(file))
     }
@@ -189,6 +192,13 @@ pub fn cleanup(cfg: &Config) -> Result<()> {
             .unwrap_or_default()
             .as_secs()
             > u64::from(cfg.retention_days) * 86400;
+        if let Ok(bytes) = fs::read(path.join("session.json"))
+            && let Ok(mut saved) = serde_json::from_slice::<SessionState>(&bytes)
+            && ["recording", "processing"].contains(&saved.status.as_str())
+        {
+            saved.status = "needs-retry".into();
+            json(&path.join("session.json"), &saved)?;
+        }
         if old || used > cfg.max_storage_mb * 1024 * 1024 {
             let size = tree_bytes(&path);
             fs::remove_dir_all(path)?;
@@ -203,7 +213,7 @@ mod tests {
     use super::*;
     #[test]
     fn atomic_files_and_session_lock() {
-        let dir = std::env::temp_dir().join(format!("vox-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("blab-test-{}", std::process::id()));
         private_dir(&dir).unwrap();
         let lock = Lock::acquire(&dir.join("lock")).unwrap();
         assert!(Lock::acquire(&dir.join("lock")).is_err());

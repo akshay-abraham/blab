@@ -1,0 +1,66 @@
+<p align="center"><img src="assets/blab.svg" width="112" height="112" alt="Blab logo"></p>
+
+# Blab
+
+### Hold Meta+Space. Blab your bullshit. Ctrl+V.
+
+**Linux first. Rust powered. Performance obsessed.**
+
+Your mouth has a clipboard now. Blab is a GPLv3 dictation app built for people who want to speak their mind and get on with their day. No floating GUI circus. No browser engine babysitting your hotkey. Just hold, yap, release, paste.
+
+1. Hold **Meta+Space**.
+2. Speak. Rant. Explain the bug to your rubber duck.
+3. Release. Groq Whisper finishes the transcript.
+4. Get the **“your yapping is ready”** notification.
+5. Hit the programmer's favorite keybinding: **Ctrl+V**. Paste wherever you like.
+
+No surprise auto-typing into the wrong window. You control the paste.
+
+## Install
+
+Currently targets **Fedora KDE Plasma on Wayland**. Rust **1.89+**, a C compiler, PipeWire, and a Groq API key are required.
+
+System dependencies on Fedora KDE:
+
+```sh
+sudo dnf install gcc pipewire-utils wireplumber wl-clipboard libnotify xdg-desktop-portal-kde
+```
+
+From this source checkout, install the app with Cargo:
+
+```sh
+cargo install --path . --locked
+blab setup
+```
+
+Cargo warns about missing runtime tools. Setup checks your desktop and microphone, installs the per-user service/icon, and lets you add your key or key pool. Choose **Start / restart Blab**, then confirm KDE's shortcut prompt if shown. No root privileges are needed for the app itself.
+
+This is a local-source Cargo install. A crates.io release has not been published.
+
+## Small listener. Big yap.
+
+- **Rust core.** A sleeping, event-driven listener. Recording and networking run in a worker that exits when finished.
+- **Long-rant friendly.** Bounded audio chunks upload while you speak. Word timestamps join the text; pauses help shape paragraphs.
+- **API pool.** Random available key per request, failover, per-key cooldowns, masked health checks.
+- **Ratatui setup.** Configure keys, microphone, shortcut, limits, and recovery in your terminal. It runs only when you open it.
+- **Recoverable.** Incremental audio/results stay on disk if a request fails. Successful recordings shed their audio.
+- **Housekeeping.** Private files, rotating diagnostics, automatic old-session cleanup. Keys and transcript text stay out of logs.
+
+Groq handles transcription remotely: internet, provider limits, and API charges apply. Review important transcripts. Exact RAM use and latency need measurements on the actual build; the engineering goal is low overhead, not made-up benchmark numbers.
+
+## Useful commands
+
+```sh
+blab setup       # Key pool, settings, health, recovery
+blab doctor      # System dependency checks
+blab status      # Idle, recording, or processing
+blab copy        # Copy your latest transcript again
+```
+
+Details, storage paths, limits, and recovery: [the guide](docs/GUIDE.md).
+
+## Yes, it's vibe coded
+
+Blab is **AI-assisted and vibe coded with OpenAI Codex**, with human direction. Early project, real tests, GPLv3, no pretend security audit. Read the code, break it constructively, and send improvements.
+
+[Contributing](CONTRIBUTING.md) · [Security & privacy](SECURITY.md) · [Changelog](CHANGELOG.md) · [GPLv3 license](LICENSE)

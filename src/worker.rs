@@ -24,12 +24,12 @@ impl Drop for Recorder {
     }
 }
 fn interrupt(child: &Arc<Mutex<Recorder>>) {
-    if let Ok(mut guard) = child.lock() {
-        if guard.0.try_wait().ok().flatten().is_none() {
-            // SAFETY: this child is owned and has not been reaped while the lock is held.
-            unsafe {
-                libc::kill(guard.0.id() as i32, libc::SIGINT);
-            }
+    if let Ok(mut guard) = child.lock()
+        && guard.0.try_wait().ok().flatten().is_none()
+    {
+        // SAFETY: this child is owned and has not been reaped while the lock is held.
+        unsafe {
+            libc::kill(guard.0.id() as i32, libc::SIGINT);
         }
     }
 }
@@ -53,8 +53,8 @@ pub fn record() -> Result<()> {
             );
             store::log("recording incomplete; audio and partial transcript retained");
             desktop::notify(
-                "Vox · recording saved for recovery",
-                "An audio or API error interrupted transcription. Run vox setup → Recover recordings.",
+                "Blab · recording saved for recovery",
+                "An audio or API error interrupted transcription. Run blab setup → Recover recordings.",
                 true,
             );
             Err(error)
@@ -78,7 +78,7 @@ fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
         interrupt(&stop);
     });
     desktop::notify(
-        "Vox · recording",
+        "Blab · recording",
         "Speak while holding Meta+Space. Release to finish.",
         false,
     );
@@ -126,7 +126,7 @@ fn record_inner(path: &Path, cfg: &Config, pool: &mut Pool) -> Result<()> {
     if seconds < 0.15 || count == 0 {
         store::state(path, "empty", seconds, count)?;
         desktop::notify(
-            "Vox · too short",
+            "Blab · too short",
             "Hold the shortcut while speaking. The clipboard was kept.",
             false,
         );
@@ -140,7 +140,7 @@ pub fn retry(path: &Path) -> Result<()> {
     let root = config::state_dir().join("sessions").canonicalize()?;
     let path = path.canonicalize()?;
     if path.parent() != Some(root.as_path()) {
-        bail!("Choose a recording from Vox's sessions directory");
+        bail!("Choose a recording from Blab's sessions directory");
     }
     let runtime = config::runtime_dir()?;
     store::private_dir(&runtime)?;
@@ -169,7 +169,11 @@ fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
     if text.trim().is_empty() {
         store::state(path, "silent", seconds, count)?;
         audio::remove_audio(path)?;
-        desktop::notify("Vox · no speech detected", "The clipboard was kept.", false);
+        desktop::notify(
+            "Blab · no speech detected",
+            "The clipboard was kept.",
+            false,
+        );
         return Ok(());
     }
     store::atomic(&path.join("transcript.txt"), text.as_bytes())?;
@@ -183,8 +187,8 @@ fn finish(path: &Path, seconds: f64, count: usize) -> Result<()> {
         seconds
     ));
     desktop::notify(
-        "Vox · copied",
-        "Transcript is ready on the clipboard. Paste wherever you want.",
+        "Blab · your yapping is ready",
+        "Copied to clipboard. Ctrl+V wherever you like.",
         false,
     );
     Ok(())

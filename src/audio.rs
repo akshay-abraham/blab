@@ -73,7 +73,7 @@ pub fn capture(
             total += 1;
             offset = 1;
         }
-        for pair in bytes[offset..n].chunks_exact(2) {
+        for pair in bytes[offset..n].as_chunks::<2>().0 {
             pcm.push(i16::from_le_bytes([pair[0], pair[1]]));
             total += 1;
         }
@@ -210,17 +210,16 @@ pub fn recover_live(path: &Path, cfg: &Config) -> Result<()> {
             bail!("Recovery audio exceeds chunk limit");
         }
         let pcm: Vec<_> = raw
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| i16::from_le_bytes([b[0], b[1]]))
             .collect();
         if pcm.len() < RATE / 100 {
             fs::remove_file(file.path())?;
             continue;
         }
-        let previous = store::chunks(path)?
-            .into_iter()
-            .filter(|c| c.index < index)
-            .next_back();
+        let previous = store::chunks(path)?.into_iter().rfind(|c| c.index < index);
         let start = previous
             .map(|c| ((c.start_seconds + c.duration_seconds) * RATE as f64).round() as usize)
             .unwrap_or(0);
@@ -246,6 +245,55 @@ pub fn remove_audio(path: &Path) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn chunks_overlap_without_losing_core_audio_and_recover_a_crashed_tail() {
+        let dir = std::env::temp_dir().join(format!("blab-boundary-test-{}", std::process::id()));
+        store::private_dir(&dir).unwrap();
+        let cfg = Config {
+            chunk_seconds: 15,
+            ..Default::default()
+        };
+        let samples: Vec<i16> = (0..RATE * 32).map(|i| 1000 + (i % 100) as i16).collect();
+        let raw = samples
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect::<Vec<_>>();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (_, count) = capture(std::io::Cursor::new(raw), &dir, &cfg, tx).unwrap();
+        assert!(count >= 3);
+        let chunks: Vec<_> = rx.into_iter().collect();
+        let mut recovered = Vec::new();
+        for chunk in &chunks {
+            let bytes = fs::read(dir.join(&chunk.file)).unwrap();
+            let trim = (chunk.trim_seconds * RATE as f64) as usize;
+            recovered.extend(
+                bytes[44..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .skip(trim)
+                    .map(|b| i16::from_le_bytes(*b)),
+            );
+        }
+        assert_eq!(recovered, samples);
+        let index = count;
+        let live = dir.join(format!("live-{index:04}.pcm"));
+        store::atomic(
+            &live,
+            &vec![1234i16; RATE]
+                .iter()
+                .flat_map(|s| s.to_le_bytes())
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        recover_live(&dir, &cfg).unwrap();
+        assert!(!live.exists());
+        assert_eq!(store::chunks(&dir).unwrap().len(), count + 1);
+        // Recovery is idempotent: it neither repeats successful chunks nor invents audio.
+        recover_live(&dir, &cfg).unwrap();
+        assert_eq!(store::chunks(&dir).unwrap().len(), count + 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
     fn wav_has_correct_pcm_header() {
         let data = wav(&[0, 1234, -1234]);
         assert_eq!(data.len(), 50);
@@ -263,7 +311,7 @@ mod tests {
                 self.0.read(&mut b[..n])
             }
         }
-        let dir = std::env::temp_dir().join(format!("vox-audio-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("blab-audio-test-{}", std::process::id()));
         store::private_dir(&dir).unwrap();
         let samples = vec![1000i16; RATE * 2];
         let raw = samples.iter().flat_map(|s| s.to_le_bytes()).collect();

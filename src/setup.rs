@@ -17,13 +17,16 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Style, Stylize},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{
+        Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
+        canvas::{Canvas, Line as Stroke},
+    },
 };
 use std::{
     fs,
     io::{self, IsTerminal},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
 };
 use std::{sync::mpsc, time::Duration};
 
@@ -84,8 +87,8 @@ impl App {
                 "Settings                  Shortcut / microphone / limits".into(),
                 "Recordings                Recover pending audio / copy text".into(),
                 "Check setup               Desktop and microphone checks".into(),
-                "Start / restart Vox       Enable listener at desktop login".into(),
-                "Stop Vox                  Disable background listener".into(),
+                "Start / restart Blab       Enable listener at desktop login".into(),
+                "Stop Blab                  Disable background listener".into(),
             ],
             Page::Pool => self
                 .cfg
@@ -222,7 +225,7 @@ impl App {
         }
         save(&cfg)?;
         self.cfg = cfg;
-        self.status = "Saved. Restart Vox to apply shortcut/microphone changes.".into();
+        self.status = "Saved. Restart Blab to apply shortcut/microphone changes.".into();
         Ok(())
     }
 }
@@ -237,17 +240,23 @@ fn tui(cfg: Config) -> Result<()> {
         }
     }
     let _restore = Restore;
+    let initial_checks = doctor_lines();
+    let initial_issue = initial_checks.iter().any(|l| !l.starts_with("OK"));
     let mut app = App {
         cfg,
         page: Page::Home,
         selected: 0,
         input: None,
         status: "Hold Meta+Space to speak. Release to copy. No automatic typing.".into(),
-        report: vec![],
+        report: initial_checks,
         health: vec![],
         sessions: vec![],
         busy: false,
     };
+    if initial_issue {
+        app.status =
+            "Some prerequisites need attention. Open Check setup before starting Blab.".into();
+    }
     let (tx, rx) = mpsc::channel();
     loop {
         while let Ok(task) = rx.try_recv() {
@@ -364,10 +373,21 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                     }
                     .into();
                     std::thread::spawn(move || {
+                        if start {
+                            let checks = doctor_lines();
+                            if checks.iter().any(|l| !l.starts_with("OK")) {
+                                let _ = tx.send(Task::Report(checks));
+                                return;
+                            }
+                        }
+                        if start && let Err(error) = crate::desktop::install() {
+                            let _ = tx.send(Task::Report(vec![format!("Setup failed: {error:#}")]));
+                            return;
+                        }
                         let args = if start {
-                            vec!["--user", "enable", "vox.service"]
+                            vec!["--user", "enable", "blab.service"]
                         } else {
-                            vec!["--user", "disable", "--now", "vox.service"]
+                            vec!["--user", "disable", "--now", "blab.service"]
                         };
                         let result = Command::new("systemctl").args(args).output();
                         let mut lines = match result {
@@ -380,7 +400,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                         };
                         if start {
                             match Command::new("systemctl")
-                                .args(["--user", "restart", "vox.service"])
+                                .args(["--user", "restart", "blab.service"])
                                 .output()
                             {
                                 Ok(r) if r.status.success() => lines
@@ -515,15 +535,67 @@ fn draw(terminal: &mut DefaultTerminal, app: &App) -> Result<()> {
         let header = Paragraph::new(vec![
             Line::from(vec![
                 Span::styled(
-                    " Vox ",
-                    Style::default().fg(Color::Black).bg(Color::Cyan).bold(),
+                    " Blab ",
+                    Style::default()
+                        .fg(Color::Black)
+                        .bg(Color::Rgb(224, 122, 63))
+                        .bold(),
                 ),
                 Span::raw("  Hold to speak. Release to copy."),
             ]),
             Line::from("GPLv3 · AI-assisted / vibe coded with Codex · Fedora KDE Wayland"),
         ])
         .block(Block::default().borders(Borders::BOTTOM));
-        frame.render_widget(header, areas[0]);
+        let heading =
+            Layout::horizontal([Constraint::Length(11), Constraint::Min(1)]).split(areas[0]);
+        let accent = Color::Rgb(224, 122, 63);
+        let mark = Canvas::default()
+            .x_bounds([32., 224.])
+            .y_bounds([32., 224.])
+            .paint(|ctx| {
+                let mut line = |a: (f64, f64), b: (f64, f64)| {
+                    ctx.draw(&Stroke {
+                        x1: a.0,
+                        y1: 256. - a.1,
+                        x2: b.0,
+                        y2: 256. - b.1,
+                        color: accent,
+                    })
+                };
+                line((79., 182.), (65., 205.));
+                line((65., 205.), (110., 188.));
+                let curves = [
+                    [(110., 188.), (150., 196.), (187., 174.), (197., 141.)],
+                    [(197., 141.), (209., 102.), (185., 67.), (148., 59.)],
+                    [(148., 59.), (112., 51.), (76., 63.), (61., 90.)],
+                    [(61., 90.), (46., 116.), (51., 148.), (73., 152.)],
+                    [(73., 152.), (96., 156.), (101., 94.), (119., 94.)],
+                    [(119., 94.), (136., 94.), (123., 151.), (140., 151.)],
+                    [(140., 151.), (154., 151.), (152., 112.), (164., 112.)],
+                    [(164., 112.), (174., 112.), (175., 132.), (168., 143.)],
+                ];
+                for p in curves {
+                    let mut last = p[0];
+                    for i in 1..=24 {
+                        let t = i as f64 / 24.;
+                        let u = 1. - t;
+                        let point = (
+                            u * u * u * p[0].0
+                                + 3. * u * u * t * p[1].0
+                                + 3. * u * t * t * p[2].0
+                                + t * t * t * p[3].0,
+                            u * u * u * p[0].1
+                                + 3. * u * u * t * p[1].1
+                                + 3. * u * t * t * p[2].1
+                                + t * t * t * p[3].1,
+                        );
+                        line(last, point);
+                        last = point;
+                    }
+                }
+            });
+        frame.render_widget(mark, heading[0]);
+        frame.render_widget(header, heading[1]);
         let title = match app.page {
             Page::Home => "Setup",
             Page::Pool => "API pool · a add · i import · d remove · h health · r reset cooldowns",
@@ -536,7 +608,12 @@ fn draw(terminal: &mut DefaultTerminal, app: &App) -> Result<()> {
         let items: Vec<_> = rows.into_iter().map(ListItem::new).collect();
         let list = List::new(items)
             .block(Block::default().borders(Borders::ALL).title(title))
-            .highlight_style(Style::default().bg(Color::DarkGray).fg(Color::Cyan).bold())
+            .highlight_style(
+                Style::default()
+                    .bg(Color::DarkGray)
+                    .fg(Color::Rgb(224, 122, 63))
+                    .bold(),
+            )
             .highlight_symbol("› ");
         let mut state = ListState::default().with_selected((!empty).then_some(app.selected));
         frame.render_stateful_widget(list, areas[1], &mut state);
@@ -575,7 +652,7 @@ fn draw(terminal: &mut DefaultTerminal, app: &App) -> Result<()> {
             };
             frame.render_widget(
                 Paragraph::new(vec![
-                    Line::from(input.label.as_str()).cyan(),
+                    Line::from(input.label.as_str()).fg(Color::Rgb(224, 122, 63)),
                     Line::from(""),
                     Line::from(value),
                     Line::from("Enter saves · Esc cancels"),
@@ -610,6 +687,34 @@ fn doctor_lines() -> Vec<String> {
         ),
         _ => "CHECK  microphone not available".into(),
     });
+    let kde = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .split(':')
+        .any(|d| d.eq_ignore_ascii_case("KDE"));
+    lines.push(format!(
+        "{}  KDE Plasma desktop",
+        if kde { "OK" } else { "MISSING" }
+    ));
+    let portal = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .ok()
+        .is_some_and(|runtime| {
+            runtime.block_on(async {
+                matches!(
+                    tokio::time::timeout(
+                        Duration::from_secs(3),
+                        ashpd::desktop::global_shortcuts::GlobalShortcuts::new()
+                    )
+                    .await,
+                    Ok(Ok(_))
+                )
+            })
+        });
+    lines.push(format!(
+        "{}  Global Shortcuts portal",
+        if portal { "OK" } else { "MISSING" }
+    ));
     lines
 }
 
@@ -669,8 +774,17 @@ pub fn run(args: &[String]) -> Result<()> {
     let cfg = Config::load()?;
     store::private_dir(&config::state_dir())?;
     store::private_dir(&config::config_dir())?;
+    if args.first().is_some_and(|s| s == "--install") {
+        doctor()?;
+        crate::desktop::install()?;
+        println!("Installed Blab desktop launcher, icon, and user service.");
+        return Ok(());
+    }
     if args.first().is_some_and(|s| s == "--import-keys") {
-        let path = PathBuf::from(args.get(1).context("Usage: vox setup --import-keys FILE")?);
+        let path = PathBuf::from(
+            args.get(1)
+                .context("Usage: blab setup --import-keys FILE")?,
+        );
         let count = import_keys(&path, &cfg)?;
         save(&cfg)?;
         println!(
@@ -680,39 +794,21 @@ pub fn run(args: &[String]) -> Result<()> {
         return Ok(());
     }
     if !io::stdin().is_terminal() {
-        bail!("Run vox setup in a terminal");
+        bail!("Run blab setup in a terminal");
     }
     save(&cfg)?;
     tui(cfg)
 }
 
 pub fn doctor() -> Result<()> {
-    let mut missing = vec![];
-    for tool in ["pw-record", "wl-copy", "notify-send"] {
-        let found = std::env::var_os("PATH")
-            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(tool).is_file()));
-        println!("{}  {tool}", if found { "OK" } else { "MISSING" });
-        if !found {
-            missing.push(tool);
-        }
+    let checks = doctor_lines();
+    for line in &checks {
+        println!("{line}");
     }
-    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
-    println!(
-        "{}  Wayland session",
-        if wayland { "OK" } else { "MISSING" }
-    );
-    let pipewire = Command::new("wpctl")
-        .args(["get-volume", "@DEFAULT_AUDIO_SOURCE@"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
-    println!(
-        "{}  PipeWire microphone",
-        if pipewire { "OK" } else { "CHECK" }
-    );
-    if !missing.is_empty() || !wayland {
-        bail!("This release needs KDE Wayland, PipeWire, wl-clipboard, and libnotify");
+    if checks.iter().any(|l| !l.starts_with("OK")) {
+        bail!(
+            "Missing desktop prerequisites. Fedora KDE packages: pipewire-utils wireplumber wl-clipboard libnotify xdg-desktop-portal-kde"
+        );
     }
     Ok(())
 }
