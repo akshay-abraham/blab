@@ -29,12 +29,8 @@ jobs:
         run: |
           git fetch origin main --no-tags
           git merge-base --is-ancestor HEAD origin/main
-          python3 - <<'PY'
-          import os, tomllib
-          from pathlib import Path
-          version = tomllib.loads(Path('Cargo.toml').read_text())['package']['version']
-          assert os.environ['GITHUB_REF_NAME'] == f'v{version}', 'Tag must match Cargo.toml'
-          PY
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "blab") | .version')"
+          test "$GITHUB_REF_NAME" = "v$version"
       - run: cargo build --release --locked
       - name: Package binary, license, docs, and checksums
         run: |
@@ -93,18 +89,11 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
-          python3 - <<'PY'
-          import json, tomllib, urllib.request
-          from pathlib import Path
-          version = tomllib.loads(Path('Cargo.toml').read_text())['package']['version']
-          request = urllib.request.Request('https://crates.io/api/v1/crates/blab', headers={'User-Agent': 'blab-release (github.com/akshay-abraham/blab)'})
-          with urllib.request.urlopen(request, timeout=30) as response:
-              published = any(v['num'] == version for v in json.load(response)['versions'])
-          Path('already-published').write_text(str(published))
-          PY
-          if [ "$(cat already-published)" = True ]; then
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "blab") | .version')"
+          response="$(curl --fail --silent --show-error --max-time 30 --user-agent 'blab-release (github.com/akshay-abraham/blab)' https://crates.io/api/v1/crates/blab)"
+          published="$(jq -r --arg version "$version" '.versions | any(.num == $version)' <<< "$response")"
+          if [ "$published" = true ]; then
             echo 'Version already published; leaving the immutable crate intact.'
           else
-            rm already-published
             cargo publish --locked
           fi
