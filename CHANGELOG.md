@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3: 2026-11-28
+
+- Fix repeated setup checks incorrectly reporting an installed Global Shortcuts portal as missing. Each short-lived check now owns a fresh D-Bus connection.
+- Distinguish an unreachable portal from a missing KDE backend; avoid unnecessary reinstall suggestions.
+- Add a real-desktop repeated-probe regression and an HTTP 429 per-key cooldown/failover regression.
+- Send the actual application version in the Groq HTTP user agent.
+- Refresh the release-status checklist with remaining validation and publishing work.
+
 ## 0.1.2: 2026-11-28
 
 - Retain successful and failed audio for at least 15 days; storage pressure cannot evict protected sessions.

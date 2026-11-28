@@ -98,7 +98,7 @@ impl Pool {
                 .connect_timeout(Duration::from_secs(10))
                 .timeout(Duration::from_secs(90))
                 .redirect(reqwest::redirect::Policy::none())
-                .user_agent("blab/0.1.0")
+                .user_agent(concat!("blab/", env!("CARGO_PKG_VERSION")))
                 .build()?,
             states,
             keys,
@@ -458,6 +458,23 @@ mod tests {
     }
     #[test]
     fn http_auth_failure_disables_only_rejected_key_then_fails_over() {
+        let (pool, _) = mock_http_failover(401);
+        assert_eq!(pool.states.iter().filter(|s| s.disabled).count(), 1);
+    }
+    #[test]
+    fn http_throttling_cools_only_the_throttled_key_and_uses_the_next_key() {
+        let (pool, _) = mock_http_failover(429);
+        assert!(pool.states.iter().all(|s| !s.disabled));
+        assert_eq!(
+            pool.states
+                .iter()
+                .filter(|s| s.until > store::now())
+                .count(),
+            1
+        );
+        assert_eq!(pool.states.iter().filter(|s| s.until == 0).count(), 1);
+    }
+    fn mock_http_failover(first_code: u16) -> (Pool, Vec<String>) {
         use std::{
             io::{Read, Write},
             net::TcpListener,
@@ -466,7 +483,7 @@ mod tests {
         let endpoint = format!("http://{}", server.local_addr().unwrap());
         let peer = thread::spawn(move || {
             let mut auths = Vec::new();
-            for code in [401, 200] {
+            for code in [first_code, 200] {
                 let (mut socket, _) = server.accept().unwrap();
                 socket
                     .set_read_timeout(Some(Duration::from_secs(5)))
@@ -504,11 +521,19 @@ mod tests {
                 } else {
                     r#"{"error":{"message":"test rejection"}}"#
                 };
-                write!(socket,"HTTP/1.1 {code} Test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+                let retry_after = if code == 429 {
+                    "Retry-After: 90\r\n"
+                } else {
+                    ""
+                };
+                write!(socket,"HTTP/1.1 {code} Test\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{retry_after}Connection: close\r\n\r\n{body}",body.len()).unwrap();
             }
             auths
         });
-        let dir = std::env::temp_dir().join(format!("blab-http-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "blab-http-test-{}-{first_code}",
+            std::process::id()
+        ));
         store::private_dir(&dir).unwrap();
         store::atomic(&dir.join("chunk.wav"), &crate::audio::wav(&[0; 160])).unwrap();
         let mut pool = Pool {
@@ -525,10 +550,10 @@ mod tests {
         };
         let pieces = pool.transcribe(&dir, &chunk(), &Config::default()).unwrap();
         assert_eq!(render(&pieces), "works");
-        assert_eq!(pool.states.iter().filter(|s| s.disabled).count(), 1);
         let auths = peer.join().unwrap();
         assert_ne!(auths[0], auths[1]);
         fs::remove_dir_all(dir).unwrap();
+        (pool, auths)
     }
     #[test]
     fn overlap_uses_timestamps_not_repeated_word_deletion() {

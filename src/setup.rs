@@ -865,7 +865,7 @@ fn install_for(release: &str, lines: &[String]) -> Option<String> {
     if missing("wpctl") {
         packages.push("wireplumber");
     }
-    if missing("Global Shortcuts portal") {
+    if missing("KDE portal backend") {
         packages.push("xdg-desktop-portal-kde");
     }
     if packages.is_empty() {
@@ -880,6 +880,69 @@ fn install_for(release: &str, lines: &[String]) -> Option<String> {
         },
         packages.join(" ")
     ))
+}
+fn check_shortcuts_portal() -> std::result::Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    runtime.block_on(async {
+        tokio::time::timeout(Duration::from_secs(3), async {
+            // ashpd::new() caches its connection globally. This short-lived runtime
+            // must own a fresh connection, including on the second setup check.
+            let connection = ashpd::zbus::Connection::session()
+                .await
+                .map_err(|e| e.to_string())?;
+            let result = ashpd::desktop::global_shortcuts::GlobalShortcuts::with_connection(
+                connection.clone(),
+            )
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+            let _ = connection.close().await;
+            result
+        })
+        .await
+        .map_err(|_| "The portal check timed out".to_string())?
+    })
+}
+fn kde_backend_installed() -> bool {
+    let mut dirs: Vec<_> = std::env::var_os("XDG_DATA_DIRS")
+        .map(|value| std::env::split_paths(&value).collect())
+        .unwrap_or_default();
+    dirs.extend([
+        PathBuf::from("/usr/local/share"),
+        PathBuf::from("/usr/share"),
+    ]);
+    dirs.into_iter()
+        .any(|path| path.join("xdg-desktop-portal/portals/kde.portal").is_file())
+}
+fn portal_lines(
+    result: std::result::Result<(), String>,
+    installed: bool,
+    kde: bool,
+) -> Vec<String> {
+    match result {
+        Ok(()) => vec!["OK  Global Shortcuts portal".into()],
+        Err(error) => {
+            let mut lines = vec![format!("CHECK  Global Shortcuts portal: {error}")];
+            if installed {
+                lines.push(
+                    "INFO  KDE portal backend is installed; reinstalling is not required.".into(),
+                );
+                lines.push("INFO  Run this check again. If it persists, check the desktop session or log out and back in.".into());
+            } else if kde {
+                lines.push("MISSING  KDE portal backend".into());
+                lines.push("INFO  After installing a portal backend, log out and back in.".into());
+            } else {
+                lines.push(
+                    "INFO  Check the Global Shortcuts portal backend for your desktop session."
+                        .into(),
+                );
+            }
+            lines
+        }
+    }
 }
 fn doctor_lines() -> Vec<String> {
     let mut lines = vec![];
@@ -903,25 +966,15 @@ fn doctor_lines() -> Vec<String> {
         ),
         _ => "CHECK  microphone not available".into(),
     });
-    let portal = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .ok()
-        .is_some_and(|runtime| {
-            runtime.block_on(async {
-                matches!(
-                    tokio::time::timeout(
-                        Duration::from_secs(3),
-                        ashpd::desktop::global_shortcuts::GlobalShortcuts::new()
-                    )
-                    .await,
-                    Ok(Ok(_))
-                )
-            })
-        });
-    lines.push(format!(
-        "{}  Global Shortcuts portal",
-        if portal { "OK" } else { "MISSING" }
+    let kde = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
+        desktop
+            .split(':')
+            .any(|name| name.eq_ignore_ascii_case("KDE"))
+    });
+    lines.extend(portal_lines(
+        check_shortcuts_portal(),
+        kde_backend_installed(),
+        kde,
     ));
     if let Some(command) = suggested_install(&lines) {
         lines.push("Suggested install command: review for your distribution and version.".into());
@@ -1060,5 +1113,29 @@ mod tests {
             "OK microphone".into(),
             "Suggested install command".into()
         ]));
+    }
+    #[test]
+    #[ignore = "requires a working Global Shortcuts portal in the current desktop session"]
+    fn repeated_portal_checks_keep_working_in_one_process() {
+        for attempt in 1..=3 {
+            assert_eq!(
+                check_shortcuts_portal(),
+                Ok(()),
+                "Portal check {attempt} failed"
+            );
+        }
+    }
+    #[test]
+    fn installed_portal_connection_failures_never_suggest_reinstalling_the_package() {
+        let lines = portal_lines(Err("connection timed out".into()), true, true);
+        assert!(has_issues(&lines));
+        assert!(lines.iter().all(|line| !line.starts_with("MISSING")));
+        assert!(install_for("ID=fedora\n", &lines).is_none());
+        let missing = portal_lines(Err("interface unavailable".into()), false, true);
+        assert_eq!(
+            install_for("ID=fedora\n", &missing).as_deref(),
+            Some("sudo dnf install xdg-desktop-portal-kde")
+        );
+        assert!(!has_issues(&portal_lines(Ok(()), true, true)));
     }
 }
