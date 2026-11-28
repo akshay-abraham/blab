@@ -1,10 +1,13 @@
 # Blab 0.2.0 candidate
 
-The local candidate is `0.2.0-rc.1`. Publication requires the maintainer's explicit approval after manual testing. A green CI run or a KDE permission grant does not publish this candidate.
+The local candidate is `0.2.0-rc.2`. Publication requires the maintainer's explicit approval after manual testing. A green CI run or a KDE permission grant does not publish this candidate.
 
 ## Changes to test
 
 - [ ] Run `blab`, open **Check setup**, go back, and repeat at least three times. An installed, reachable portal should remain OK.
+- [ ] Open `blab` while the listener is stopped. Navigation and **p** for privacy should work without starting it or running desktop checks.
+- [ ] Resize the TUI to 80 × 24 and verify the menu, onboarding, privacy page, and input dialog remain usable.
+- [ ] Release the hold shortcut and verify capture ends immediately, without the previous 150 ms grace period.
 - [ ] If dependency checks fail, press **s** to skip checks and continue onboarding. Skipping leaves required tools required; it does not install them or mark the failed checks successful.
 - [ ] Approve the native KDE keyboard-control dialog. Blab requests keyboard access only, without screen capture, pointer control, or another input daemon.
 - [ ] `blab paste-status` reports `ready` after approval.

@@ -45,6 +45,8 @@ systemctl --user disable --now blab.service
 
 `blab setup` runs guided onboarding. `blab` opens the control center after onboarding; a first launch guides a new user automatically. Use ↑/↓ to choose, → or Enter to open/edit, and ← or Esc to go back. Input fields use ←/→, Home, End, Backspace, Delete, and Ctrl+U. API-key input stays hidden. Below 80×24, the app asks you to resize and preserves your place.
 
+Press **p** for privacy, permissions, and the source link. The control center runs separately from the listener and opens without checking the desktop or contacting Groq. Rounded cards and a static waveform use native terminal cells; the idle interface waits for input without an animation timer. **Check setup** runs diagnostics only when requested.
+
 Missing dependencies appear before listener startup. For Fedora and Arch, setup suggests a package-manager command. The **c** action copies that command and exits; review it in your shell and press Enter yourself. If the clipboard tool is missing, quit to print the command for manual selection. No parent-shell injection, automatic installation, or device-permission changes take place. Package suggestions do not certify Arch desktop compatibility.
 
 Releasing the shortcut stops capture as soon as the desktop reports the release. There is no added grace timer. Press again after the previous take finishes to start a new one. Keyboards report key state, not how hard you press.

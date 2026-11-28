@@ -7,6 +7,9 @@
 - Add `blab paste-status` and show permission status in diagnostics.
 - Add **s** to skip dependency checks for the current setup session.
 - Remove the 150 ms key-release grace: stop capture immediately when the desktop reports release.
+- Refresh the native TUI with rounded cards, an orange waveform, onboarding steps, and clearer keyboard hints.
+- Add a privacy and permissions page with the source link, Groq network use, and local storage boundaries.
+- Open the control center without probing the desktop or listener; block on terminal events at idle and run requested checks in a background task.
 - Keep this candidate unpublished until the maintainer manually tests and approves it.
 
 ## Portal fix included in 0.2.0
