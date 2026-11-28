@@ -71,6 +71,7 @@ struct App {
     onboarding_step: usize,
     install_command: Option<String>,
     recording: Option<PathBuf>,
+    checks_skipped: bool,
 }
 enum Task {
     Report(Vec<String>),
@@ -91,6 +92,19 @@ impl App {
         let (page, selected) = self.history.pop().unwrap_or((Page::Home, 0));
         self.page = page;
         self.selected = selected;
+    }
+    fn skip_checks(&mut self) {
+        self.checks_skipped = true;
+        self.install_command = None;
+        if self.page == Page::Report {
+            self.back();
+        }
+        if self.page == Page::Onboarding && self.onboarding_step == 0 {
+            self.onboarding_step = 1;
+        }
+        self.status =
+            "Checks skipped for this setup session. Required tools are still needed to record."
+                .into();
     }
     fn input(&mut self, field: Field, label: &str, value: String, hidden: bool) {
         let cursor = value.len();
@@ -291,6 +305,7 @@ fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
         onboarding_step: 0,
         install_command: None,
         recording: None,
+        checks_skipped: false,
     };
     if onboarding || !app.cfg.setup_complete {
         app.page = Page::Onboarding;
@@ -437,6 +452,13 @@ fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
             }
             continue;
         }
+        if key.code == KeyCode::Char('s')
+            && ((app.page == Page::Report && has_issues(&app.report))
+                || (app.page == Page::Onboarding && app.onboarding_step == 0))
+        {
+            app.skip_checks();
+            continue;
+        }
         if key.code == KeyCode::Char('c') && app.page == Page::Report {
             if let Some(command) = &app.install_command {
                 match crate::desktop::clipboard(command) {
@@ -540,6 +562,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                     save(&app.cfg)?;
                 }
                 let tx = tx.clone();
+                let skip_checks = app.checks_skipped;
                 app.busy = true;
                 app.status = if start {
                     "Starting listener. Confirm KDE's shortcut dialog if shown."
@@ -548,7 +571,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                 }
                 .into();
                 std::thread::spawn(move || {
-                    if start {
+                    if start && !skip_checks {
                         let checks = doctor_lines();
                         if has_issues(&checks) {
                             let _ = tx.send(Task::Report(checks));
@@ -786,7 +809,9 @@ fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
             Page::Settings => "→ or Enter edit · ← or Esc back",
             Page::Recovery => "↑ ↓ choose take · → or Enter open actions · ← or Esc back",
             Page::Recording => "↑ ↓ choose action · → or Enter run · ← or Esc back",
-            Page::Report if app.install_command.is_some() => "c copy suggested install command and exit · q exit and show command",
+            Page::Report if app.install_command.is_some() => "s skip checks · c copy install command and exit · q exit",
+            Page::Report if has_issues(&app.report) => "s skip checks · ← or Esc back",
+            Page::Onboarding if app.onboarding_step==0 => "→ or Enter check desktop · s skip checks · ← or Esc back",
             Page::Onboarding => "→ or Enter continue · ← or Esc back",
             _ => "↑ ↓ choose · → or Enter open · ← or Esc back",
         };
@@ -976,6 +1001,16 @@ fn doctor_lines() -> Vec<String> {
         kde_backend_installed(),
         kde,
     ));
+    lines.push(match crate::desktop::control("paste-status").as_deref() {
+        Ok("ready") => "OK  Automatic paste: desktop keyboard permission granted".into(),
+        Ok("permission-pending") => {
+            "INFO  Automatic paste is waiting for desktop keyboard permission".into()
+        }
+        Ok(reply) if reply.starts_with("permission-unavailable") => {
+            format!("INFO  Automatic paste: {reply}. Clipboard delivery remains available")
+        }
+        _ => "INFO  Automatic paste permission is checked when the listener starts".into(),
+    });
     if let Some(command) = suggested_install(&lines) {
         lines.push("Suggested install command: review for your distribution and version.".into());
         lines.push(command);

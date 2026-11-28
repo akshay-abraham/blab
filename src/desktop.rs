@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::{
     config::{self, Config},
-    store,
+    paste, store,
 };
 use anyhow::{Context, Result, bail};
 use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
@@ -11,6 +11,7 @@ use std::{
     io::{Read, Write},
     os::unix::{fs::PermissionsExt, net::UnixStream},
     process::Stdio,
+    sync::Arc,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -103,42 +104,14 @@ pub fn clipboard(text: &str) -> Result<()> {
     }
     Ok(())
 }
-/// Clipboard delivery already succeeded. Never make paste a condition of success.
-/// Uses an existing ydotool installation; never grants input-device access.
+/// Clipboard delivery already succeeded. The listener owns keyboard permission.
 pub fn try_paste() {
-    // The listener knows whether the screen is locked or the shortcut still held.
-    // If it is unavailable, fail closed and keep clipboard delivery as the result.
-    if !control("can-paste").is_ok_and(|reply| reply == "yes") {
-        return;
-    }
-    let Ok(mut child) = std::process::Command::new("ydotool")
-        .args(["key", "--key-delay=12", "29:1", "47:1", "47:0", "29:0"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return;
-    };
-    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                if !status.success() {
-                    store::log("automatic paste unavailable; transcript remains on clipboard");
-                }
-                return;
-            }
-            Ok(None) if std::time::Instant::now() < deadline => {
-                std::thread::sleep(std::time::Duration::from_millis(10))
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                store::log("automatic paste timed out; transcript remains on clipboard");
-                return;
-            }
+    match control("paste").as_deref() {
+        Ok("sent") => {}
+        Ok("permission-pending") => {
+            store::log("automatic paste awaiting desktop keyboard permission; text is copied")
         }
+        _ => store::log("automatic paste unavailable or blocked; text is copied"),
     }
 }
 pub fn control(action: &str) -> Result<String> {
@@ -257,12 +230,35 @@ async fn run(cfg: Config) -> Result<()> {
     let mut active: Option<Active> = None;
     let mut held = false;
     let mut release_deadline = None;
+    let gate = Arc::new(paste::Gate::default());
+    if !screen_locked {
+        gate.allow();
+    }
+    let mut paste_setup = Box::pin(paste::Keyboard::connect());
+    let mut paste_pending = true;
+    let mut paste_problem =
+        "permission-unavailable: restart Blab to request keyboard access".to_string();
+    let mut keyboard: Option<Arc<paste::Keyboard>> = None;
+    let mut paste_task: Option<tokio::task::JoinHandle<()>> = None;
     loop {
         tokio::select! {
+            result=&mut paste_setup, if paste_pending=>{
+                paste_pending=false;
+                match result {
+                    Ok(device)=>{
+                        let device=Arc::new(device);let monitor=device.clone();
+                        tokio::spawn(async move {monitor.monitor_close().await;});
+                        keyboard=Some(device);store::log("native paste keyboard session ready");
+                    }
+                    Err(error)=>{paste_problem=format!("permission-unavailable: {error}");store::log(&paste_problem);notify("Blab · clipboard still wins","Keyboard permission wasn't granted. Your words will still be saved and copied. Restart Blab to ask again.",false);}
+                }
+            }
+            _=async {match paste_task.as_mut(){Some(task)=>{let _=task.await;},None=>std::future::pending().await}}=>{paste_task=None;}
+
             event=pressed.next()=>{
                 let Some(event)=event else {break;};
                 if event.session_handle().as_str()!=session_path || event.shortcut_id()!=shortcut_id || held || screen_locked {continue;}
-                held=true;
+                held=true;gate.block();
                 if release_deadline.take().is_some() && active.as_ref().is_some_and(|(_,input)|input.is_some()) {continue;}
                 if start(&mut active)?=="busy" {notify("Blab · one thought at a time","Finishing your last take. Watch for the ready notification.",false);}
             }
@@ -275,28 +271,42 @@ async fn run(cfg: Config) -> Result<()> {
             _=async {match release_deadline {Some(deadline)=>tokio::time::sleep_until(deadline).await,None=>std::future::pending().await}}=>{
                 release_deadline=None;
                 stop(&mut active);
+                if !screen_locked && !held {gate.allow();}
             }
             event=locked.next()=>{
                 let Some(event)=event else {store::log("screen lock subscription closed");break;};
                 screen_locked=event.body().deserialize::<bool>().unwrap_or(true);
-                if screen_locked {held=false;release_deadline=None;stop(&mut active);}
+                if screen_locked {held=false;release_deadline=None;gate.block();stop(&mut active);}
+                else if !held && !active.as_ref().is_some_and(|(_,input)|input.is_some()) {gate.allow();}
             }
             _=closed.next()=>{store::log("shortcut session closed");break;}
             _=term.recv()=>{break;}
             _=tokio::signal::ctrl_c()=>{break;}
             finished=async {match active.as_mut(){Some((child,_))=>child.wait().await,None=>std::future::pending().await}}=>{
                 if finished.is_err(){store::log("worker wait failed");}
-                active=None;release_deadline=None;
+                active=None;release_deadline=None;if !screen_locked && !held {gate.allow();}
             }
             incoming=socket.accept()=>{
                 let (mut client,_)=incoming?;
                 let mut request=[0u8;64];
                 // A stalled local client must not block shortcut releases.
                 if let Ok(Ok(n))=tokio::time::timeout(std::time::Duration::from_millis(50),client.read(&mut request)).await {
-                    let reply=match std::str::from_utf8(&request[..n]).unwrap_or("").trim() {
-                        "start"=>if screen_locked {"locked"} else {start(&mut active)?},
-                        "can-paste"=>if !screen_locked && !held {"yes"}else{"no"},
-                        "stop"=>{release_deadline=None;stop(&mut active)},
+                    let request=std::str::from_utf8(&request[..n]).unwrap_or("").trim();
+                    if request=="paste" && let Some(device)=keyboard.as_ref().filter(|device|device.usable())
+                        && let Some(ticket)=gate.ticket() && paste_task.is_none() {
+                        let device=device.clone();let gate=gate.clone();
+                        paste_task=Some(tokio::spawn(async move {
+                            let reply=if device.paste(&gate,ticket).await {"sent"}else{"blocked"};
+                            let _=tokio::time::timeout(std::time::Duration::from_millis(100),client.write_all(reply.as_bytes())).await;
+                        }));
+                        continue;
+                    }
+                    let reply=match request {
+                        "start"=>if screen_locked {"locked"} else {gate.block();start(&mut active)?},
+                        "paste-status"=>if paste_pending {"permission-pending"}else if keyboard.as_ref().is_some_and(|device|device.usable()) {"ready"}else{paste_problem.as_str()},
+                        "paste"=>if paste_pending {"permission-pending"}else{"blocked"},
+                        "can-paste"=>if gate.ticket().is_some() {"yes"}else{"no"},
+                        "stop"=>{release_deadline=None;let result=stop(&mut active);if !screen_locked && !held {gate.allow();}result},
                         "status"=>match &active {Some((_,Some(_)))=>"recording",Some(_)=>"processing",None=>"idle"},
                         _=>"unknown command",
                     };
@@ -304,6 +314,13 @@ async fn run(cfg: Config) -> Result<()> {
                 }
             }
         }
+    }
+    gate.block();
+    if let Some(task) = paste_task {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), task).await;
+    }
+    if let Some(device) = keyboard {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), device.close()).await;
     }
     stop(&mut active);
     if let Some((mut child, _)) = active {
