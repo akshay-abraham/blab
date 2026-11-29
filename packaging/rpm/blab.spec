@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Source-generation placeholders are filled by make-srpm.sh.
 %global debug_package %{nil}
 %global crate_version @CRATE_VERSION@
 

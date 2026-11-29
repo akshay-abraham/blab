@@ -38,7 +38,7 @@ find vendor -type f \( -iname '*license*' -o -iname '*copying*' -o -iname 'notic
 ' sh {} +
 mkdir -p "$work/rpmbuild/SOURCES" "$work/rpmbuild/SPECS"
 sed -e "s|@CRATE_VERSION@|$version|g" -e "s|@RPM_VERSION@|$rpm_version|g" \
-    -e "s|@BUNDLED_LICENSES@|$licenses|g" packaging/rpm/blab.spec.in \
+    -e "s|@BUNDLED_LICENSES@|$licenses|g" packaging/rpm/blab.spec \
     > "$work/rpmbuild/SPECS/blab.spec"
 tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
     -czf "$work/rpmbuild/SOURCES/blab-$version.tar.gz" -C "$work" "blab-$version"
