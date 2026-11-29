@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-3.0-only
+pkgname=blab
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Your mouth just got a keybinding. Performance-first Linux dictation in Rust.'
+arch=('x86_64')
+url='https://github.com/akshay-abraham/blab'
+license=('GPL-3.0-only')
+depends=('glibc' 'gcc-libs' 'libnotify')
+makedepends=('rust' 'jq')
+optdepends=('pipewire-audio: PipeWire recording' 'pulseaudio: PulseAudio recording' 'alsa-utils: ALSA recording' 'wl-clipboard: Wayland clipboard' 'xclip: X11 clipboard' 'xsel: X11 clipboard alternative' 'xdg-desktop-portal: desktop shortcuts and optional paste')
+options=('!debug' '!lto')
+source=('blab-source.tar.gz' 'license-bundle.sh')
+sha256sums=('@SOURCE_SHA@' '@LICENSE_SHA@')
+prepare() {
+    cd blab
+    cargo fetch --locked
+}
+build() {
+    cd blab
+    CARGO_BUILD_JOBS=2 cargo build --release --locked --offline
+    sh "$srcdir/license-bundle.sh" "$srcdir/dependency-licenses"
+}
+package() {
+    cd blab
+    install -Dm755 target/release/blab "$pkgdir/usr/bin/blab"
+    install -Dm644 assets/blab.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.blab.Dictation.svg"
+    install -Dm644 packaging/rpm/io.github.blab.Dictation.desktop "$pkgdir/usr/share/applications/io.github.blab.Dictation.desktop"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/blab/LICENSE"
+    cp -r "$srcdir/dependency-licenses" "$pkgdir/usr/share/licenses/blab/"
+}

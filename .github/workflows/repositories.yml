@@ -1,0 +1,100 @@
+name: Package repositories
+on:
+  workflow_call:
+    inputs:
+      experimental_only:
+        type: boolean
+        default: false
+      refresh_only:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: package-repository-publication
+  cancel-in-progress: false
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          EXPERIMENTAL_ONLY: ${{ inputs.experimental_only }}
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]
+          channel=stable
+          if [[ "$version" == *-* ]]; then channel=experimental; fi
+          if [[ "$EXPERIMENTAL_ONLY" == true ]]; then test "$channel" = experimental; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+  build:
+    needs: version
+    if: ${{ !inputs.refresh_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: deb
+            image: rust:1-bookworm
+          - kind: arch
+            image: archlinux:base
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build native package
+        env:
+          PACKAGE_KIND: ${{ matrix.kind }}
+          BUILD_IMAGE: ${{ matrix.image }}
+        run: |
+          mkdir -p out
+          docker run --rm -v "$PWD:/work" -v "$PWD/out:/out" --workdir /work "$BUILD_IMAGE" \
+            sh "packaging/repositories/build-$PACKAGE_KIND.sh"
+      - name: Clean package install and removal
+        env:
+          PACKAGE_KIND: ${{ matrix.kind }}
+        run: sh packaging/repositories/test-packages.sh "$PACKAGE_KIND"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: package-${{ matrix.kind }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: [version, build]
+    if: ${{ always() && needs.version.result == 'success' && (needs.build.result == 'success' || inputs.refresh_only) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: package-publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: ${{ !inputs.refresh_only }}
+        with:
+          name: package-deb
+          path: out/deb
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: ${{ !inputs.refresh_only }}
+        with:
+          name: package-arch
+          path: out/arch
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends apt-utils gnupg
+      - name: Sign and publish checked packages
+        env:
+          PACKAGES_GPG_PRIVATE_KEY: ${{ secrets.PACKAGES_GPG_PRIVATE_KEY }}
+          PACKAGE_REPO_SSH_KEY: ${{ secrets.PACKAGE_REPO_SSH_KEY }}
+          PACKAGE_VERSION: ${{ needs.version.outputs.version }}
+          PACKAGE_CHANNEL: ${{ needs.version.outputs.channel }}
+          REFRESH_ONLY: ${{ inputs.refresh_only }}
+        run: bash .github/scripts/publish-repositories.sh

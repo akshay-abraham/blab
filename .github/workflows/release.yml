@@ -2,6 +2,14 @@ name: Release
 on:
   push:
     tags: ['v[0-9]*.[0-9]*.[0-9]*']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      packages_only:
+        description: 'Validate and publish experimental package feeds only; no crate or stable release'
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -13,6 +21,7 @@ jobs:
   build:
     name: Build Linux x86_64 release
     needs: checks
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -26,11 +35,15 @@ jobs:
       - name: Require a main-branch commit and matching Cargo version
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]
           git fetch origin main --no-tags
-          git merge-base --is-ancestor HEAD origin/main
+          if [[ "$RELEASE_TAG" != *-* ]]; then
+            git merge-base --is-ancestor HEAD origin/main
+          fi
           version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "blab") | .version')"
-          test "$GITHUB_REF_NAME" = "v$version"
+          test "$RELEASE_TAG" = "v$version"
       - run: cargo build --release --locked
       - name: Package binary, license, docs, and checksums
         run: |
@@ -63,13 +76,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
           release_flags=()
           if [[ "$RELEASE_TAG" == *-* ]]; then
             release_flags+=(--prerelease --latest=false)
           fi
-          gh release create "$RELEASE_TAG" dist/* --verify-tag --generate-notes --title "Blab $RELEASE_TAG" "${release_flags[@]}"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/* --verify-tag --generate-notes --title "Blab $RELEASE_TAG" "${release_flags[@]}"
+          fi
   crates-io:
     name: Publish crate using OIDC
     needs: [build, github-release]
@@ -102,3 +119,40 @@ jobs:
           else
             cargo publish --locked
           fi
+
+  repositories:
+    name: Build and publish signed Linux repositories
+    needs: [checks, github-release]
+    if: ${{ always() && needs.checks.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.github-release.result == 'success') }}
+    uses: ./.github/workflows/repositories.yml
+    with:
+      experimental_only: ${{ github.event_name == 'workflow_dispatch' || contains(github.ref_name, '-') }}
+    secrets: inherit
+  copr:
+    name: Submit native Fedora builds
+    needs: [checks, github-release]
+    if: ${{ always() && needs.checks.result == 'success' && needs.github-release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: package-publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install COPR client
+        run: pipx install copr-cli==2.9
+      - name: Build the released commit in COPR
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          set -euo pipefail
+          config=$(mktemp)
+          trap 'rm -f "$config"' EXIT
+          chmod 600 "$config"
+          printf '%s\n' "$COPR_CONFIG" > "$config"
+          project=blab
+          if [[ "$RELEASE_TAG" == *-* ]]; then project=blab-experimental; fi
+          copr-cli --config "$config" buildscm "akshayabraham/$project" \
+            --clone-url https://github.com/akshay-abraham/blab.git \
+            --commit "$GITHUB_SHA" --spec packaging/rpm/blab.spec --method make_srpm
