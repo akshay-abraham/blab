@@ -27,6 +27,19 @@ Test the configuration you use. Run the [short checklist](TESTING.md), then chec
 
 These are x86_64 Linux container jobs, without a physical compositor. [Workflow](../.github/workflows/linux.yml). Setup checks capabilities and saves a plan; it does not certify systems by name. [Desktop adapters](PLATFORMS.md).
 
+## Package channels
+
+0.3.0 publication checked on 2026-11-29. [Install and update commands](PACKAGING.md).
+
+| Channel | Build/publication evidence | Further testing welcome |
+| --- | --- | --- |
+| Cargo | Published on crates.io; package verification and release checks passed | Builds and updates on more Linux toolchains/hardware |
+| Fedora COPR | 0.3.0-2 builds succeeded for Fedora 44/45 x86_64; repository published | Clean repository install, upgrade, removal and login lifecycle |
+| Arch · experimental | 0.3.0-1 x86_64 package; artifact install/removal checks; published database signature verified | Real pacman repository setup/upgrade and desktop workflow |
+| APT · experimental | 0.3.0-1 amd64 package; artifact install/removal checks; published InRelease signature verified | Repository setup/upgrade on compatible Debian, Ubuntu, Mint and other systems |
+
+APT packages require glibc 2.36+. The Arch/APT provenance signature also verifies against the published key. Package checks do not establish physical desktop support. Use the [package checklist](TESTING.md#package-installation-and-updates) and add exact versions and results.
+
 ## Providers and languages
 
 | Provider / model | Evidence |

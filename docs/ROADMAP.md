@@ -5,8 +5,11 @@
 - [ ] Walk through the TUI together and replace confusing, forced, or unnecessary messages.
 - [ ] Rewrite the README together: what Blab does, installation, measured performance, and how to help.
 - [ ] Keep the current feature set for this update. No new model integration.
+- [ ] Validate the new 5 ms release grace on real shortcuts; lock and explicit stop must remain immediate.
 - [ ] Release the copy changes after review.
 - [ ] Write the Reddit post in Akshay's voice and choose the other launch channels. [Launch notes](LAUNCH.md).
+
+0.3.0 is already published through Cargo, Fedora COPR and signed Arch/APT feeds. Keep the [installation commands](PACKAGING.md) current and collect real install/upgrade reports rather than marking a whole distribution tested from a package build.
 
 ## Help test more Linux setups
 
@@ -18,6 +21,7 @@ Pick your own system and use the [testing checklist](TESTING.md). Check its entr
 - [ ] PipeWire, PulseAudio and ALSA: test the microphone and device changes.
 - [ ] systemd and XDG autostart: test login, shutdown and restart.
 - [ ] Saved recordings: retry, copy, retention and failure messages.
+- [ ] Native packages: repository setup, installation, upgrade, removal and login startup on exact system versions.
 
 Reports from working setups are useful too. A short report with versions and reproduction steps helps us fix the next bug.
 

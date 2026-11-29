@@ -36,3 +36,5 @@ keyboard → listener → recording worker → native capture → disk journal
 Run the commands in [TESTING.md](TESTING.md). Real microphone/API tests are opt-in; ordinary CI uses synthetic inputs, mock HTTP, PTYs and private Xvfb. [PERFORMANCE.md](PERFORMANCE.md) records exact builds, scope, exclusions, and raw samples. [SECURITY.md](../SECURITY.md) describes boundaries, not an independent audit.
 
 The source and original artwork use GPL-3.0-only. Dependencies keep their own licenses. Binary packages include dependency notices and a locked dependency manifest. Release/package automation and public signing keys are in the repository; private keys are not. See [RELEASING.md](RELEASING.md).
+
+Cargo, Fedora RPM, Arch and APT packages contain the same application roles, without inference runtimes or model weights. Native packages add an icon and terminal launcher; onboarding selects startup, adapters and permissions. [Install and update instructions](PACKAGING.md).

@@ -1,6 +1,6 @@
 # Launch notes
 
-Planning notes, checked 2026-11-29. No social posts or newsletter submissions have been sent.
+Planning notes, checked 2026-11-29. 0.3.0 is published; review the README and wording before the next announcement. No social posts or newsletter submissions have been sent.
 
 ## Before the next announcement
 
@@ -8,7 +8,8 @@ Planning notes, checked 2026-11-29. No social posts or newsletter submissions ha
 - [ ] Rewrite the README together. Keep installation easy to find and retain the measured-memory source.
 - [ ] Release that wording update with the existing features.
 - [ ] Record a short hold, speak, release, paste demonstration with no credentials or private speech visible.
-- [ ] Check the install commands and linked package feeds for the announced version.
+- [x] Verify 0.3.0 publication: Cargo, GitHub, Fedora 44/45 COPR builds, signed Arch/APT metadata and provenance.
+- [ ] Recheck the [install commands](PACKAGING.md) and linked feeds immediately before the announcement.
 - [ ] Link the testing checklist and issue form. Ask for exact desktop/session reports.
 
 ## Where to share
@@ -31,6 +32,8 @@ Start with a small number of communities where you can answer questions. Tailor 
 - Groq is the default. Extra provider and desktop combinations have experimental or untested status where documented.
 - Idle/active RAM figures with the exact measurement link and scope. There is no matched competitor benchmark yet.
 - A direct install/repository link and one request: test your configuration, update the checklist, report bugs.
+
+Installation order: Cargo (recommended), DNF/COPR, Arch, APT. The latter two carry a small experimental label. Link the signed-repository setup rather than suggesting an unconfigured `pacman` or `apt` can find Blab. Extra provider labels belong beside those providers, not beside the app name.
 
 whisper.cpp installation/adapters are the next milestone, not a current feature. No models or inference runtimes are bundled with the default app. The README and UI text remain for our joint review; this document is a fact list, not a finished social post.
 

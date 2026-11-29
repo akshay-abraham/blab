@@ -10,7 +10,20 @@ blab doctor
 blab status
 ```
 
-Add your distribution/version, desktop or WM/version, Wayland/X11 session, audio service, selected adapters, shortcut, provider/model and language. For TUI problems, include terminal name and size. Remove private information before sharing diagnostics.
+Add your installation method and distribution/version, desktop or WM/version, Wayland/X11 session, audio service, selected adapters, shortcut, provider/model and language. For TUI problems, include terminal name and size. Remove private information before sharing diagnostics.
+
+## Package installation and updates
+
+Use the [current install commands](PACKAGING.md). Cargo is recommended; Fedora COPR, Arch and APT packages are also published. Test one method at a time on a disposable system or a machine where changing that package is safe.
+
+- [ ] Install from the documented channel and record `command -v blab` and `blab --version`.
+- [ ] For a native repository, verify that signature checks remain enabled and package metadata refreshes without errors.
+- [ ] Open `blab setup`; check dependency suggestions and **c** to copy a command and exit without installing anything automatically.
+- [ ] When a newer version is available, use the documented update command, restart the listener, and check that keys, settings and saved takes survive.
+- [ ] Try login startup and shutdown on your real desktop; note systemd or XDG autostart.
+- [ ] If testing removal, disable login startup first. Check that the package is removed and user-owned recordings remain intact.
+
+Do not claim an upgrade passed when only a fresh install was tested. Automated Arch/APT artifact installation/removal and successful COPR builds are separate from real repository, desktop and upgrade results. Add evidence to the package table in [SUPPORT.md](SUPPORT.md#package-channels).
 
 ## Core checklist
 

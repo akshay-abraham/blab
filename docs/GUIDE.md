@@ -4,18 +4,22 @@ Blab is a Linux dictation tool written in Rust. Hold your shortcut, speak, relea
 
 ## Install and onboard
 
+**Cargo, recommended:**
+
 ```sh
 cargo install blab --locked
 blab setup
 ```
 
-Cargo installs stable. To try the experimental branch, use the branch command in the [README](../README.md). Source builds need Rust 1.89+ and a C compiler.
+Source builds need Rust 1.89+ and a C compiler. Binary packages are also available through [Fedora COPR](PACKAGING.md#fedora-copr), the [Arch repository](PACKAGING.md#custom-arch-repository), and [APT](PACKAGING.md#apt). Follow the one-time signed-repository instructions before installing with pacman or APT. Choose one method to avoid an older binary shadowing the new one on `PATH`.
 
-Onboarding walks through **Desktop → Shortcut → Provider → Key/model → Paste → Go**. Groq is recommended. Additional provider/desktop adapters are experimental; exact evidence lives in [SUPPORT.md](SUPPORT.md).
+Onboarding walks through **Desktop → Shortcut → Provider → Key/model → Paste → Go**. Groq is recommended; its key step shows [where to get an API key](https://console.groq.com/keys). A free tier is available, with limits. Other providers and desktop combinations need the testing listed in [SUPPORT.md](SUPPORT.md).
 
 Setup selects and saves audio, clipboard, shortcut, and login adapters. It checks their tools and suggests an installation command if anything is missing. **c** copies that command and exits. Review it in your shell before running it. Without a clipboard helper, quit to print it for manual copying. **s** skips failed checks for that setup session; skipping does not install tools or mark failures successful.
 
 No system package installation, shell-command injection, or device-permission changes happen automatically. Change adapters in **Settings → Desktop adapters** after switching sessions. [Platform guide](PLATFORMS.md).
+
+After an update, open `blab` and choose **Start / restart Blab**. Repeating onboarding is not required unless you want to change the saved adapters. [Update commands](PACKAGING.md#updates).
 
 A cloud key can be skipped. Trying to record without the selected provider's key shows a notification and leaves the microphone off. Add it later from the control center.
 
@@ -34,7 +38,9 @@ Run **`blab`** to open the control center. It is independent of the listener and
 
 Key entry stays hidden. Below 80×24, resize guidance preserves your place. Native terminal cards and a static waveform redraw on interaction; there is no idle animation loop.
 
-Use the control center to start/stop login startup. Systemd sessions use a user service; other sessions use XDG autostart. Only the listener stays at login. Recording/API workers start on demand and leave after work. Release ends capture immediately, without a grace timer. Only one take processes at once.
+Use the control center to start/stop login startup. Systemd sessions use a user service; other sessions use XDG autostart. Only the listener stays at login. Recording/API workers start on demand and leave after work. Only one take processes at once.
+
+The next update adds a **5 ms shortcut-release grace**: a quick repress continues the same take. Screen lock, shutdown and explicit `blab stop` still stop capture immediately. Published 0.3.0 has no release grace. The timer runs only during a pending release, without idle polling.
 
 ## Copy and optional paste
 
@@ -48,7 +54,7 @@ Paste is one attempt into the focused application. A ready notification confirms
 
 ## Providers and keys
 
-Select Groq, Ollama, Sarvam, or OpenAI in onboarding or **Settings → Provider**. Set the model/language and local URL there too. Blab does not download models or start inference servers. Ollama needs an installed audio-capable model, rather than an ordinary chat model. [Provider details](PROVIDERS.md).
+Select Groq, Ollama, Sarvam, or OpenAI in onboarding or **Settings → Provider**. Set the model/language and local URL there too. Blab does not download models or start inference servers. Ollama needs an installed audio-capable model, rather than an ordinary chat model. Guided whisper.cpp installation and its adapter are planned, not available in 0.3.0. [Provider details](PROVIDERS.md).
 
 Open **API keys**: **a** adds, **i** imports an env file, **d** removes after confirmation, **h** checks, **r** resets cooldown/rejection state. Accepted names include `GROQ_API_KEY`, `OLLAMA_API_KEY`, `SARVAM_API_KEY`, `OPENAI_API_KEY`, and numbered variants. Editing/importing the selected provider preserves other providers' keys. The import source is left alone.
 

@@ -1,6 +1,6 @@
 # Releasing Blab
 
-Ordinary pushes and PRs run checks. Publishing follows a release event. The maintainer authorized the 0.3.0 release after automated validation; no further manual approval prompt is required for that release.
+Ordinary pushes and PRs run checks. A published GitHub release or matching version-tag push triggers publication. 0.3.0 is published to crates.io, GitHub, Fedora COPR and the signed Arch/APT feeds. [User installation commands](PACKAGING.md).
 
 ## The next release
 
@@ -8,7 +8,7 @@ Ordinary pushes and PRs run checks. Publishing follows a release event. The main
 2. Publish a GitHub release with the matching version tag, targeting main. Alternatively, push the matching annotated tag and let the workflow create the release.
 3. Watch the Release action. It checks, builds, signs, and publishes Cargo, COPR, Arch and APT. A failed channel stays visibly failed; fix it and rerun the relevant jobs.
 
-No local publishing commands or repeated approval loop are part of the normal path. Native builds still take time. Stable tags must belong to main and match Cargo. Hyphenated versions use experimental channels and GitHub prerelease status.
+No local `cargo publish` is needed for the normal release path. Native builds still take time. Stable tags must belong to main and match Cargo. Hyphenated versions use experimental channels and GitHub prerelease status.
 
 ## What automation does
 
@@ -22,6 +22,10 @@ No local publishing commands or repeated approval loop are part of the normal pa
 | Repository hosting | A repo-scoped SSH deploy key writes blab-packages; that repo verifies signatures before Pages deployment |
 
 The downloadable Ubuntu-built binary requires glibc 2.39+. Debian packages build on bookworm for glibc 2.36+. Native package builds and automated userspace checks do not certify every physical desktop.
+
+Stable destinations: COPR `akshayabraham/blab`, Arch `arch/stable/x86_64`, APT `apt/stable` under [blab-packages](https://akshay-abraham.github.io/blab-packages/). Prereleases use the `blab-experimental` COPR project and `experimental` feed paths. Neither channel publishes to the AUR.
+
+After publication, check the visible version, source commit and signatures in each feed. Confirm the README and [packaging guide](PACKAGING.md) still match the available architectures and commands. Users need to restart the listener after upgrading.
 
 ## Credentials and signing
 

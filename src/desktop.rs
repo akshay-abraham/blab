@@ -14,6 +14,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::UnixListener,
     process::{Child, ChildStdin, Command},
+    time::Instant,
 };
 
 /// Install per-user integration after Cargo has installed the binary.
@@ -237,7 +238,38 @@ pub fn control(action: &str) -> Result<String> {
     Ok(response)
 }
 type Active = (Child, Option<ChildStdin>);
-fn start(active: &mut Option<Active>) -> Result<&'static str> {
+const RELEASE_GRACE: std::time::Duration = std::time::Duration::from_millis(5);
+
+#[derive(Default)]
+struct ReleaseGrace {
+    deadline: Option<Instant>,
+}
+impl ReleaseGrace {
+    fn defer(&mut self, active: &Option<Active>) -> bool {
+        if !active.as_ref().is_some_and(|(_, input)| input.is_some()) {
+            return false;
+        }
+        // Duplicate releases must not keep extending a recording.
+        self.deadline.get_or_insert(Instant::now() + RELEASE_GRACE);
+        true
+    }
+
+    fn cancel(&mut self) -> bool {
+        self.deadline.take().is_some()
+    }
+
+    async fn wait(&self) {
+        match self.deadline {
+            Some(deadline) => tokio::time::sleep_until(deadline).await,
+            None => std::future::pending().await,
+        }
+    }
+}
+
+fn start(active: &mut Option<Active>, release: &mut ReleaseGrace) -> Result<&'static str> {
+    if release.cancel() && active.as_ref().is_some_and(|(_, input)| input.is_some()) {
+        return Ok("recording");
+    }
     if active.is_some() {
         return Ok("busy");
     }
@@ -253,7 +285,8 @@ fn start(active: &mut Option<Active>) -> Result<&'static str> {
     *active = Some((child, stdin));
     Ok("recording")
 }
-fn stop(active: &mut Option<Active>) -> &'static str {
+fn stop(active: &mut Option<Active>, release: &mut ReleaseGrace) -> &'static str {
+    release.cancel();
     if let Some((_, stdin)) = active {
         if stdin.take().is_some() {
             return "processing";
@@ -298,6 +331,7 @@ async fn run(cfg: Config) -> Result<()> {
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut active: Option<Active> = None;
     let mut held = false;
+    let mut release = ReleaseGrace::default();
     let gate = Arc::new(paste::Gate::default());
     if screen_lock == crate::lock::State::Unlocked {
         gate.allow();
@@ -314,6 +348,17 @@ async fn run(cfg: Config) -> Result<()> {
     let mut paste_task: Option<tokio::task::JoinHandle<()>> = None;
     loop {
         tokio::select! {
+            // Handle safety events first and queued presses before release expiry.
+            biased;
+            state=lock.changed()=>{
+                if state.is_err() { break; }
+                screen_lock = *lock.borrow_and_update();
+                if screen_lock == crate::lock::State::Locked { held=false; gate.block(); stop(&mut active, &mut release); }
+                else if screen_lock == crate::lock::State::Unlocked && !held && !active.as_ref().is_some_and(|(_, input)| input.is_some()) { gate.allow(); }
+                else { gate.block(); }
+            }
+            _=term.recv()=>{break;}
+            _=tokio::signal::ctrl_c()=>{break;}
             result=async { match paste_setup.as_mut() { Some(setup) => setup.await, None => std::future::pending().await } }, if paste_pending=>{
                 paste_pending=false;
                 paste_setup=None;
@@ -332,27 +377,23 @@ async fn run(cfg: Config) -> Result<()> {
                 match event {
                     Some(crate::shortcuts::Event::Pressed) if !held && screen_lock != crate::lock::State::Locked => {
                         held = true; gate.block();
-                        if start(&mut active)? == "busy" { notify("Blab · one thought at a time", "Finishing your last take. Watch for the ready notification.", false); }
+                        if start(&mut active, &mut release)? == "busy" { notify("Blab · one thought at a time", "Finishing your last take. Watch for the ready notification.", false); }
                     }
-                    Some(crate::shortcuts::Event::Released) => {
-                        held = false; stop(&mut active);
-                        if screen_lock == crate::lock::State::Unlocked { gate.allow(); }
+                    Some(crate::shortcuts::Event::Released) if held => {
+                        held = false;
+                        if !release.defer(&active) && screen_lock == crate::lock::State::Unlocked { gate.allow(); }
                     }
                     Some(crate::shortcuts::Event::Closed) | None => { store::log("shortcut session closed"); break; }
                     _ => {}
                 }
             }
-            state=lock.changed()=>{
-                if state.is_err() { break; }
-                screen_lock = *lock.borrow_and_update();
-                if screen_lock == crate::lock::State::Locked { held=false; gate.block(); stop(&mut active); }
-                else if screen_lock == crate::lock::State::Unlocked && !held && !active.as_ref().is_some_and(|(_, input)| input.is_some()) { gate.allow(); }
-                else { gate.block(); }
+            _=release.wait()=>{
+                stop(&mut active, &mut release);
+                if screen_lock == crate::lock::State::Unlocked && !held { gate.allow(); }
             }
-            _=term.recv()=>{break;}
-            _=tokio::signal::ctrl_c()=>{break;}
             finished=async {match active.as_mut(){Some((child,_))=>child.wait().await,None=>std::future::pending().await}}=>{
                 if finished.is_err(){store::log("worker wait failed");}
+                release.cancel();
                 active=None;if screen_lock == crate::lock::State::Unlocked && !held {gate.allow();}
             }
             incoming=socket.accept()=>{
@@ -371,12 +412,12 @@ async fn run(cfg: Config) -> Result<()> {
                         continue;
                     }
                     let reply=match request {
-                        "start"=>if screen_lock == crate::lock::State::Locked {"locked"} else {gate.block();start(&mut active)?},
+                        "start"=>if screen_lock == crate::lock::State::Locked {"locked"} else {gate.block();start(&mut active, &mut release)?},
                         "paste-status"=>if paste_pending {"permission-pending"}else if keyboard.as_ref().is_some_and(|device|device.usable()) {"ready"}else{paste_problem.as_str()},
                         "paste"=>if paste_pending {"permission-pending"}else{"blocked"},
                         "can-paste"=>if gate.ticket().is_some() {"yes"}else{"no"},
                         "shutdown"=>{let _=client.write_all(b"stopping").await;break;},
-                        "stop"=>{let result=stop(&mut active);if screen_lock == crate::lock::State::Unlocked && !held {gate.allow();}result},
+                        "stop"=>{let result=stop(&mut active, &mut release);if screen_lock == crate::lock::State::Unlocked && !held {gate.allow();}result},
                         "status"=>match &active {Some((_,Some(_)))=>"recording",Some(_)=>"processing",None=>"idle"},
                         _=>"unknown command",
                     };
@@ -386,17 +427,124 @@ async fn run(cfg: Config) -> Result<()> {
         }
     }
     gate.block();
+    stop(&mut active, &mut release);
     if let Some(task) = paste_task {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(1), task).await;
     }
     if let Some(device) = keyboard {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(1), device.close()).await;
     }
-    stop(&mut active);
     if let Some((mut child, _)) = active {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(8), child.wait()).await;
     }
     let _ = std::fs::remove_file(path);
     store::log("listener stopped");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::FutureExt;
+
+    fn recording() -> Active {
+        // A pipe reader stands in for the worker; no microphone or desktop access.
+        let mut child = Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let input = child.stdin.take();
+        (child, input)
+    }
+
+    async fn reap(active: Option<Active>) {
+        if let Some((mut child, input)) = active {
+            assert!(input.is_none(), "capture must stop before waiting for exit");
+            assert!(
+                tokio::time::timeout(std::time::Duration::from_secs(3), child.wait())
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .success()
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn release_grace_does_not_arm_a_timer_when_idle() {
+        let mut release = ReleaseGrace::default();
+        assert!(!release.defer(&None));
+        assert!(release.deadline.is_none());
+        assert!(release.wait().now_or_never().is_none());
+        assert!(!release.cancel());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn release_grace_expires_after_five_ms_and_finishes_capture() {
+        let mut active = Some(recording());
+        let mut release = ReleaseGrace::default();
+        let before = Instant::now();
+        assert!(release.defer(&active));
+        let deadline = release.deadline.unwrap();
+        assert!(deadline >= before + std::time::Duration::from_millis(5));
+        assert!(deadline <= Instant::now() + std::time::Duration::from_millis(5));
+        assert!(active.as_ref().unwrap().1.is_some());
+
+        release.wait().await;
+        assert!(Instant::now() >= deadline);
+        assert_eq!(stop(&mut active, &mut release), "processing");
+        assert!(release.deadline.is_none());
+        reap(active).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn release_grace_repress_keeps_the_same_recording() {
+        let mut active = Some(recording());
+        let pid = active.as_ref().unwrap().0.id();
+        let mut release = ReleaseGrace::default();
+        assert!(release.defer(&active));
+
+        assert_eq!(start(&mut active, &mut release).unwrap(), "recording");
+        assert_eq!(active.as_ref().unwrap().0.id(), pid);
+        assert!(active.as_ref().unwrap().1.is_some());
+        assert!(release.deadline.is_none());
+        assert!(release.wait().now_or_never().is_none());
+
+        // A second release after resuming must still finish the take.
+        assert!(release.defer(&active));
+        release.wait().await;
+        stop(&mut active, &mut release);
+        reap(active).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn release_grace_duplicate_releases_do_not_extend_the_deadline() {
+        let mut active = Some(recording());
+        let mut release = ReleaseGrace::default();
+        assert!(release.defer(&active));
+        let deadline = release.deadline;
+        assert!(release.defer(&active));
+        assert_eq!(release.deadline, deadline);
+        stop(&mut active, &mut release);
+        reap(active).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn release_grace_forced_stop_cancels_delay_and_cannot_be_resumed() {
+        let mut active = Some(recording());
+        let mut release = ReleaseGrace::default();
+        assert!(release.defer(&active));
+
+        // Lock, explicit stop and shutdown all use this immediate stop path.
+        assert_eq!(stop(&mut active, &mut release), "processing");
+        assert!(release.deadline.is_none());
+        assert!(active.as_ref().unwrap().1.is_none());
+        assert_eq!(start(&mut active, &mut release).unwrap(), "busy");
+        assert!(!release.defer(&active));
+        assert!(release.wait().now_or_never().is_none());
+        reap(active).await;
+    }
 }

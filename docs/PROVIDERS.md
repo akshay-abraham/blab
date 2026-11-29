@@ -1,6 +1,6 @@
 # Engines for your yapping
 
-Choose an engine during onboarding or in **Settings → Provider**. Groq is recommended by default. The additional adapters are part of the experimental build.
+Choose an engine during onboarding or in **Settings → Provider**. Groq is recommended by default. The other adapters ship in 0.3.0 and are marked experimental until live testing establishes what works. Switching installation methods does not change the available providers.
 
 | Provider | Default | Credentials | Notes |
 | --- | --- | --- | --- |
@@ -10,6 +10,8 @@ Choose an engine during onboarding or in **Settings → Provider**. Groq is reco
 | OpenAI · experimental | `gpt-transcribe` | `OPENAI_API_KEY` | Current transcription endpoint; API billing is separate from ChatGPT |
 
 Change model names and the local-server URL in Settings. Blab never downloads a model or starts an inference server. An ordinary chat-only Ollama model cannot transcribe audio. Local server/model RAM is additional to Blab's own memory.
+
+Cloud-only users do not need local-model packages or a running model server. Guided whisper.cpp installation, model selection and automatic connection are the [next local-model milestone](ROADMAP.md#next-feature-whispercpp-adapters); no whisper.cpp or Parakeet runtime is bundled or set up by 0.3.0.
 
 ## Keys and onboarding
 

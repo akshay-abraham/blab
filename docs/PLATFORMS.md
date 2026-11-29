@@ -2,6 +2,8 @@
 
 Blab selects capabilities during setup and saves them. Recording uses the saved choices. Change them in **Settings → Desktop adapters**, or rerun onboarding after changing your desktop session.
 
+The same adapters ship through [Cargo, DNF/COPR, Arch and APT](PACKAGING.md). Installing a package does not grant desktop permissions or prove a compositor implements the required portal. Setup checks those capabilities in your session and suggests missing tools for your distribution.
+
 | Job | Adapters |
 | --- | --- |
 | Capture | PipeWire (`pw-record`), PulseAudio (`parec`), ALSA (`arecord`) |

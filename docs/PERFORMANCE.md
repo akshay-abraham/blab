@@ -59,9 +59,11 @@ between  → one listener, asleep until an event arrives
 | Saved desktop adapters | Setup chooses audio, shortcuts, clipboard, startup; recording does not repeatedly detect the distribution. |
 | Copy-only default | No keyboard-control session or permission flow unless paste is enabled. |
 | Separate event-driven Ratatui control center | Native cells and static waveform; no image decoder, browser, idle animation, or automatic network probes. |
-| Immediate release | No intentional key-release grace timer. An accidental release ends the take too. |
+| 5 ms release grace (next update) | A tiny release/repress keeps the same recording. No idle timer; screen lock and explicit stop bypass the grace. Published 0.3.0 stops on release immediately. |
 | Cleanup on activity | No idle housekeeping timer; expired files may remain until the next activity. |
 
 The code is one Rust binary with separate process roles and on-demand clients. It is not a dynamic plugin loader. Local model servers run separately and can keep their own models in RAM.
+
+Cargo installation and the published native package recipes use optimized release builds. The measurements above describe the exact sampled binary and configuration, not a separate benchmark of every package channel or desktop. [Installation methods](PACKAGING.md).
 
 Requested PipeWire latency is 20 ms; that is not a measured keypress-to-audio time. End-to-end startup, completion, automatic paste, and adverse-network latency still need controlled benchmarks. Reproducible performance patches are welcome.

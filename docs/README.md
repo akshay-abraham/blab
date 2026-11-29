@@ -9,11 +9,11 @@ Installation, configuration, testing and contribution guides.
 | See shipped features and remaining validation | [Release status](STATUS.md) |
 | Configure desktop integration | [Desktop adapters](PLATFORMS.md) |
 | Choose a speech provider | [Provider guide](PROVIDERS.md) |
-| Follow package-channel progress | [Packaging](PACKAGING.md) |
+| Install through Cargo, DNF, Arch or APT; update an existing install | [Packages and signed repositories](PACKAGING.md) |
 | See what has actually worked | [System and language checklist](SUPPORT.md) |
 | Understand the speed decisions and measurements | [Performance](PERFORMANCE.md) |
 | Test your Linux configuration | [Contributor test checklist](TESTING.md) |
-| Test the next candidate and see remaining work | [Release checklist](RELEASE-CHECKLIST.md) |
+| Review release evidence and remaining manual checks | [Release checklist](RELEASE-CHECKLIST.md) |
 | Release a new version or configure CI publishing | [Releasing](RELEASING.md) |
 | See the next update and feature milestone | [Roadmap](ROADMAP.md) |
 | Prepare the next announcement | [Launch notes](LAUNCH.md) |
@@ -23,9 +23,12 @@ Installation, configuration, testing and contribution guides.
 ## The whole idea
 
 ```text
-keyboard held → your voice → Groq → clipboard → Ctrl+V
+keyboard held → your voice → selected provider → clipboard → optional paste
 keyboard idle → listener sleeps
+control center → separate process, opened with blab
 ```
+
+Groq is the default. 0.3.0 is published; start with the [README installation section](../README.md#-install). Setup saves desktop adapters once. Cloud-only operation does not start a local inference server. Guided whisper.cpp setup is the next feature milestone.
 
 ## Honest labels
 

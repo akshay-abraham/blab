@@ -11,6 +11,8 @@ The most useful help right now is testing Blab on different Linux setups. A work
 
 Partial reports are useful. Report only the combinations and features you actually tested. Include provider/model and language when the problem involves transcription. Never attach API keys, credential files, or private audio/transcripts. Report vulnerabilities through [private security reporting](https://github.com/akshay-abraham/blab/security/advisories/new).
 
+Package reports help too: use the current [Cargo, DNF, Arch or APT instructions](docs/PACKAGING.md), record your install method and exact version, and try the [install/update checklist](docs/TESTING.md#package-installation-and-updates). A passing container build does not establish physical desktop support.
+
 ## Send a patch
 
 Describe the problem, the change and how you checked it. Keep patches small. For Rust changes, run:

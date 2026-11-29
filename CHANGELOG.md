@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a 5 ms shortcut-release grace. A quick repress continues the same take; screen lock, explicit stop and shutdown still stop capture immediately. No idle polling or extra dependency.
+
 ## 0.3.0: 2026-11-29
 
 - Upgrade Ratatui/Crossterm and resolve RustSec cache unsoundness and unmaintained-dependency warnings; select only the UI backend and layout-cache features needed here.
@@ -12,9 +16,10 @@
 - Test builds and X11 events in Debian, Alpine/musl, Fedora, Arch, and openSUSE containers.
 - Append transcript progress instead of rereading the whole take after each chunk; bound recovery and transcript sizes.
 - Share the shortcut connection with lock monitoring, keep notification waits out of the listener, and add a standalone Rust RSS/PSS sampler.
-- Measure the optimized candidate: 5.9 MiB idle RSS and 24.4 MiB highest sampled active RSS across three live Groq public-audio trials; publish raw samples and method.
-- Shorten the README, update the website performance card, and prepare offline experimental COPR RPM builds.
-- Release authorized by the maintainer after automated validation; additional physical desktop/provider combinations remain experimental.
+- Publish RAM samples and method: the released 0.3.0 build measured 5.9 MiB idle RSS and 24.2 MiB highest sampled active RSS across three live Groq public-audio trials on one machine.
+- Shorten the README and update the website performance card.
+- Publish Fedora 44/45 COPR builds, signed Arch and APT feeds, and source/build provenance. Build RPMs offline with vendored dependencies.
+- Automate release publication through GitHub Actions and crates.io OIDC, with native package checks and weekly APT metadata-signature refresh.
 
 ## 0.2.0: 2026-11-28
 
