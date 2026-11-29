@@ -5,7 +5,7 @@
 
 Name:           blab
 Version:        @RPM_VERSION@
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Your mouth just got a keybinding
 # Application plus the license expressions declared by vendored dependencies.
 License:        @BUNDLED_LICENSES@
