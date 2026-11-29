@@ -293,7 +293,7 @@ async fn run(cfg: Config) -> Result<()> {
         &format!("Hold {binding} to speak. Release to copy the transcript."),
         false,
     );
-    let mut lock = crate::lock::monitor();
+    let mut lock = crate::lock::monitor(shortcuts.connection.clone());
     let mut screen_lock = *lock.borrow();
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut active: Option<Active> = None;

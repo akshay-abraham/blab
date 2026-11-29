@@ -6,6 +6,10 @@
 - Select a provider during onboarding, skip a cloud key when needed, and keep provider credentials and cooldown state separate.
 - Make automatic paste a choice: new setups default to copy only; existing approved paste settings are preserved.
 - Use current OpenAI transcription requests and Sarvam word timestamps; providers without word timing use non-overlapping chunks.
+- Save audio, clipboard, shortcut, and login adapters during setup, including native X11 hold events and non-systemd startup.
+- Test builds and X11 events in Debian, Alpine/musl, Fedora, Arch, and openSUSE containers.
+- Append transcript progress instead of rereading the whole take after each chunk; bound recovery and transcript sizes.
+- Share the shortcut connection with lock monitoring, keep notification waits out of the listener, and add a standalone Rust RSS/PSS sampler.
 - No stable publication until the new candidate is tested and approved.
 
 ## 0.2.0: 2026-11-28

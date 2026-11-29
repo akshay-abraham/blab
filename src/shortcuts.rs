@@ -30,6 +30,7 @@ pub enum Event {
 pub struct Listener {
     pub events: mpsc::UnboundedReceiver<Event>,
     pub binding: String,
+    pub connection: Option<ashpd::zbus::Connection>,
     task: JoinHandle<()>,
 }
 impl Drop for Listener {
@@ -50,6 +51,7 @@ pub async fn listen(cfg: &Config) -> Result<Listener> {
             Ok(Listener {
                 events,
                 binding: "compositor press/release bindings".into(),
+                connection: None,
                 task,
             })
         }
@@ -65,6 +67,7 @@ pub async fn listen(cfg: &Config) -> Result<Listener> {
             Ok(Listener {
                 events,
                 binding,
+                connection: None,
                 task,
             })
         }
@@ -76,7 +79,7 @@ pub async fn listen(cfg: &Config) -> Result<Listener> {
                 "io.github.blab.Dictation".parse()?,
             )
             .await?;
-            let portal = GlobalShortcuts::with_connection(connection).await?;
+            let portal = GlobalShortcuts::with_connection(connection.clone()).await?;
             let session = portal.create_session(Default::default()).await?;
             let session_path = serde_json::to_value(&session)?
                 .as_str()
@@ -123,6 +126,7 @@ pub async fn listen(cfg: &Config) -> Result<Listener> {
             Ok(Listener {
                 events,
                 binding,
+                connection: Some(connection),
                 task,
             })
         }

@@ -21,16 +21,22 @@ fn state(locked: bool) -> State {
     }
 }
 
-pub fn monitor() -> watch::Receiver<State> {
+pub fn monitor(connection: Option<Connection>) -> watch::Receiver<State> {
     let (tx, rx) = watch::channel(State::Unknown);
     tokio::spawn(async move {
-        for (name, path) in [
-            ("org.freedesktop.ScreenSaver", "/ScreenSaver"),
-            ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
-        ] {
-            if screensaver(&tx, name, path).await.is_ok() {
-                tx.send_replace(State::Locked);
-                return;
+        let connection = match connection {
+            Some(connection) => Some(connection),
+            None => Connection::session().await.ok(),
+        };
+        if let Some(connection) = connection {
+            for (name, path) in [
+                ("org.freedesktop.ScreenSaver", "/ScreenSaver"),
+                ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
+            ] {
+                if screensaver(&tx, &connection, name, path).await.is_ok() {
+                    tx.send_replace(State::Locked);
+                    return;
+                }
             }
         }
         if logind(&tx).await.is_ok() {
@@ -47,9 +53,13 @@ pub fn monitor() -> watch::Receiver<State> {
     });
     rx
 }
-async fn screensaver(tx: &watch::Sender<State>, name: &str, path: &str) -> Result<()> {
-    let connection = timeout(Duration::from_secs(2), Connection::session()).await??;
-    let proxy = Proxy::new(&connection, name, path, name).await?;
+async fn screensaver(
+    tx: &watch::Sender<State>,
+    connection: &Connection,
+    name: &str,
+    path: &str,
+) -> Result<()> {
+    let proxy = Proxy::new(connection, name, path, name).await?;
     let mut changes = timeout(
         Duration::from_secs(2),
         proxy.receive_signal("ActiveChanged"),

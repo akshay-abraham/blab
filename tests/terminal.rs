@@ -316,3 +316,38 @@ fn provider_choice_key_skip_and_paste_consent_are_persisted() {
     terminal.send(b"\x03");
     terminal.finish();
 }
+
+#[test]
+fn skipped_cloud_key_leaves_the_microphone_pipeline_off() {
+    let root = Scratch(std::env::temp_dir().join(format!("blab-no-key-{}", std::process::id())));
+    fs::create_dir_all(root.0.join("config/blab")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_blab"));
+    command
+        .arg("worker")
+        .env("HOME", root.0.join("home"))
+        .env("XDG_CONFIG_HOME", root.0.join("config"))
+        .env("XDG_STATE_HOME", root.0.join("state"))
+        .env("XDG_RUNTIME_DIR", root.0.join("runtime"))
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}", root.0.join("no-bus").display()),
+        );
+    for (key, _) in std::env::vars_os() {
+        if [
+            "GROQ_API_KEY",
+            "OPENAI_API_KEY",
+            "SARVAM_API_KEY",
+            "OLLAMA_API_KEY",
+        ]
+        .iter()
+        .any(|prefix| key.to_string_lossy().starts_with(prefix))
+        {
+            command.env_remove(key);
+        }
+    }
+    let output = command.output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("No API key configured"));
+    assert!(!root.0.join("state/blab/sessions").exists());
+    assert!(!root.0.join("runtime/blab/record.lock").exists());
+}

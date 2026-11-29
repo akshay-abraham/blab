@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs,
     hash::{Hash, Hasher},
-    io::Read,
+    io::{Read, Write},
+    os::unix::fs::OpenOptionsExt,
     path::Path,
     thread,
     time::{Duration, Instant},
@@ -362,6 +363,9 @@ impl Pool {
     }
 }
 fn random_index(len: usize) -> Result<usize> {
+    if len == 1 {
+        return Ok(0);
+    }
     let mut bytes = [0; 8];
     fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     Ok((u64::from_ne_bytes(bytes) % len as u64) as usize)
@@ -434,54 +438,152 @@ fn extract(result: Response, chunk: &Chunk) -> Result<Vec<Piece>> {
     }
 }
 
-pub fn render(pieces: &[Piece]) -> String {
-    let mut out = String::new();
-    let mut words = 0usize;
-    let mut previous_end = 0.0;
-    for piece in pieces {
+#[derive(Default)]
+struct Formatter {
+    text: String,
+    words: usize,
+    previous_end: f64,
+}
+impl Formatter {
+    fn push(&mut self, piece: &Piece) {
         let text = piece.text.trim();
         if text.is_empty() {
-            continue;
+            return;
         }
-        let ends_sentence = out.ends_with(['.', '!', '?', '।']);
-        let paragraph = !out.is_empty()
-            && ((piece.start - previous_end >= 1.5 && words >= 12)
-                || (words >= 70 && ends_sentence)
-                || words >= 120);
+        let ends_sentence = self.text.ends_with(['.', '!', '?', '।']);
+        let paragraph = !self.text.is_empty()
+            && ((piece.start - self.previous_end >= 1.5 && self.words >= 12)
+                || (self.words >= 70 && ends_sentence)
+                || self.words >= 120);
         if paragraph {
-            out.push_str("\n\n");
-            words = 0;
-        } else if !out.is_empty() && !text.starts_with([',', '.', '!', '?', ':', ';']) {
-            out.push(' ');
+            self.text.push_str("\n\n");
+            self.words = 0;
+        } else if !self.text.is_empty() && !text.starts_with([',', '.', '!', '?', ':', ';']) {
+            self.text.push(' ');
         }
-        out.push_str(text);
-        words += text.split_whitespace().count();
-        previous_end = piece.end;
+        self.text.push_str(text);
+        self.words += text.split_whitespace().count();
+        self.previous_end = piece.end;
     }
-    out
 }
-pub fn read_pieces(path: &Path) -> Result<Vec<Piece>> {
-    let mut out = Vec::new();
-    for chunk in store::chunks(path)? {
-        let result = path.join(format!("result-{:04}.json", chunk.index));
-        if result.exists() {
-            out.extend(serde_json::from_slice::<Vec<Piece>>(&fs::read(result)?)?);
+#[cfg(test)]
+pub fn render(pieces: &[Piece]) -> String {
+    let mut formatter = Formatter::default();
+    for piece in pieces {
+        formatter.push(piece);
+    }
+    formatter.text
+}
+/// Chunk results are the recovery journal. The partial transcript only appends;
+/// a retry rebuilds it once in order, never rescanning the entire take per chunk.
+pub struct Journal {
+    formatter: Formatter,
+    partial: std::path::PathBuf,
+}
+impl Journal {
+    pub fn new(path: &Path) -> Result<Self> {
+        let partial = path.join("transcript.partial.txt");
+        store::atomic(&partial, b"")?;
+        Ok(Self {
+            formatter: Formatter::default(),
+            partial,
+        })
+    }
+    fn append(&mut self, pieces: &[Piece]) -> Result<()> {
+        let previous = self.formatter.text.len();
+        let bytes = pieces
+            .iter()
+            .try_fold(previous, |bytes, piece| {
+                bytes.checked_add(piece.text.len() + 2)
+            })
+            .context("Transcript size overflow")?;
+        if bytes > 8 * 1024 * 1024 {
+            bail!("Transcript exceeds 8 MiB; chunk results and audio remain saved");
         }
+        for piece in pieces {
+            self.formatter.push(piece);
+        }
+        let mut partial = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(&self.partial)?;
+        partial.write_all(&self.formatter.text.as_bytes()[previous..])?;
+        partial.sync_data()?;
+        Ok(())
     }
-    Ok(out)
-}
-pub fn save_result(path: &Path, chunk: &Chunk, pieces: &[Piece]) -> Result<()> {
-    store::json(
-        &path.join(format!("result-{:04}.json", chunk.index)),
-        &pieces,
-    )?;
-    let text = render(&read_pieces(path)?);
-    store::atomic(&path.join("transcript.partial.txt"), text.as_bytes())
+    pub fn save(&mut self, path: &Path, chunk: &Chunk, pieces: &[Piece]) -> Result<()> {
+        store::json(
+            &path.join(format!("result-{:04}.json", chunk.index)),
+            &pieces,
+        )?;
+        self.append(pieces)
+    }
+    pub fn restore(&mut self, path: &Path, chunk: &Chunk) -> Result<bool> {
+        let file = match fs::File::open(path.join(format!("result-{:04}.json", chunk.index))) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        let mut bytes = Vec::new();
+        file.take(16 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+        if bytes.len() > 16 * 1024 * 1024 {
+            bail!("Saved chunk result exceeds recovery limit; audio is kept");
+        }
+        self.append(&serde_json::from_slice::<Vec<Piece>>(&bytes)?)?;
+        Ok(true)
+    }
+    pub fn into_text(self) -> String {
+        self.formatter.text
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn incremental_transcript_rebuilds_after_an_interrupted_partial_write() {
+        let path = std::env::temp_dir().join(format!("blab-journal-{}", std::process::id()));
+        store::private_dir(&path).unwrap();
+        let mut first = chunk();
+        let mut journal = Journal::new(&path).unwrap();
+        journal
+            .save(
+                &path,
+                &first,
+                &[Piece {
+                    text: "Hello.".into(),
+                    start: 0.0,
+                    end: 1.0,
+                }],
+            )
+            .unwrap();
+        first.index = 1;
+        journal
+            .save(
+                &path,
+                &first,
+                &[Piece {
+                    text: "How are you?".into(),
+                    start: 1.0,
+                    end: 2.0,
+                }],
+            )
+            .unwrap();
+        assert_eq!(journal.into_text(), "Hello. How are you?");
+        fs::write(path.join("transcript.partial.txt"), b"interrupted bytes").unwrap();
+        let mut recovered = Journal::new(&path).unwrap();
+        first.index = 0;
+        assert!(recovered.restore(&path, &first).unwrap());
+        first.index = 1;
+        assert!(recovered.restore(&path, &first).unwrap());
+        assert_eq!(recovered.into_text(), "Hello. How are you?");
+        assert_eq!(
+            fs::read_to_string(path.join("transcript.partial.txt")).unwrap(),
+            "Hello. How are you?"
+        );
+        fs::remove_dir_all(path).unwrap();
+    }
     #[test]
     fn provider_requests_route_credentials_and_normalize_transcripts() {
         use std::{io::Write, net::TcpListener};

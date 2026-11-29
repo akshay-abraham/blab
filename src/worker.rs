@@ -151,6 +151,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
             (None, Some(error))
         }
     };
+    let mut journal = transcribe::Journal::new(path)?;
     for chunk in rx {
         // Keep recording to disk after an API failure; retry can resume the journal later.
         if failed.is_some() {
@@ -160,7 +161,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
             .as_mut()
             .expect("API client exists when no error is recorded")
             .transcribe(path, &chunk, cfg)
-            .and_then(|p| transcribe::save_result(path, &chunk, &p))
+            .and_then(|pieces| journal.save(path, &chunk, &pieces))
         {
             Ok(()) => {}
             Err(error) => {
@@ -194,7 +195,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
         return Ok(());
     }
     store::state(path, "processing", seconds, count)?;
-    finish(path, seconds, count, true)
+    finish(path, seconds, count, true, &journal.into_text())
 }
 pub fn retry(path: &Path) -> Result<()> {
     let mut cfg = Config::load()?;
@@ -212,28 +213,25 @@ pub fn retry(path: &Path) -> Result<()> {
         let mut pool = Pool::new(&cfg)?;
         audio::recover_live(&path, &cfg)?;
         let chunks = store::chunks(&path)?;
+        let mut journal = transcribe::Journal::new(&path)?;
         for chunk in &chunks {
-            if !path
-                .join(format!("result-{:04}.json", chunk.index))
-                .exists()
-            {
+            if !journal.restore(&path, chunk)? {
                 let pieces = pool.transcribe(&path, chunk, &cfg)?;
-                transcribe::save_result(&path, chunk, &pieces)?;
+                journal.save(&path, chunk, &pieces)?;
             }
         }
         let seconds = chunks
             .last()
             .map(|c| c.start_seconds + c.duration_seconds)
             .unwrap_or(0.0);
-        finish(&path, seconds, chunks.len(), false)
+        finish(&path, seconds, chunks.len(), false, &journal.into_text())
     })();
     if result.is_err() {
         failed_recording(&path);
     }
     result
 }
-fn finish(path: &Path, seconds: f64, count: usize, paste: bool) -> Result<()> {
-    let text = transcribe::render(&transcribe::read_pieces(path)?);
+fn finish(path: &Path, seconds: f64, count: usize, paste: bool, text: &str) -> Result<()> {
     if text.trim().is_empty() {
         store::state(path, "silent", seconds, count)?;
         desktop::notify("Blab · nothing to paste", "The clipboard was kept.", false);
@@ -241,7 +239,7 @@ fn finish(path: &Path, seconds: f64, count: usize, paste: bool) -> Result<()> {
     }
     store::atomic(&path.join("transcript.txt"), text.as_bytes())?;
     store::atomic(&config::state_dir().join("latest.txt"), text.as_bytes())?;
-    desktop::clipboard(&text)?;
+    desktop::clipboard(text)?;
     if paste && Config::load()?.auto_paste {
         desktop::try_paste();
     }
