@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0: experimental work
+
+- Keep Groq as the recommended default; add Ollama, Sarvam, and OpenAI adapters behind provider selection.
+- Select a provider during onboarding, skip a cloud key when needed, and keep provider credentials and cooldown state separate.
+- Make automatic paste a choice: new setups default to copy only; existing approved paste settings are preserved.
+- Use current OpenAI transcription requests and Sarvam word timestamps; providers without word timing use non-overlapping chunks.
+- No stable publication until the new candidate is tested and approved.
+
 ## 0.2.0: 2026-11-28
 
 - Replace the optional ydotool path with a keyboard-only desktop portal session and clipboard-first native Paste key delivery.

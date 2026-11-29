@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+use crate::provider::Provider;
 use crate::{
     config::{self, Config},
-    groq::Pool,
-    store, worker,
+    store,
+    transcribe::Pool,
+    worker,
 };
 use anyhow::{Context, Result, bail};
 use crossterm::{
@@ -32,6 +34,7 @@ enum Page {
     Recording,
     Report,
     Privacy,
+    Providers,
 }
 #[derive(Clone, Copy)]
 enum Field {
@@ -45,6 +48,8 @@ enum Field {
     Storage,
     Language,
     RemoveKey(usize),
+    Model,
+    LocalUrl,
 }
 struct Input {
     field: Field,
@@ -115,7 +120,24 @@ impl App {
     }
     fn rows(&self) -> Vec<String> {
         match self.page {
+            Page::Onboarding if self.onboarding_step == 4 => {
+                vec!["Copy only".into(), "Copy + paste".into()]
+            }
             Page::Onboarding => vec![],
+            Page::Providers => Provider::ALL
+                .iter()
+                .map(|provider| {
+                    format!(
+                        "{}{}",
+                        provider.name(),
+                        if *provider == Provider::Groq {
+                            " · recommended"
+                        } else {
+                            ""
+                        }
+                    )
+                })
+                .collect(),
             Page::Home => vec![
                 "API keys                  Add / remove / import / health".into(),
                 "Settings                  Shortcut / microphone / limits".into(),
@@ -172,6 +194,17 @@ impl App {
                         &self.cfg.language
                     }
                 ),
+                format!("Provider            {}", self.cfg.provider.name()),
+                format!("Model               {}", self.cfg.model),
+                format!(
+                    "Automatic paste     {}",
+                    if self.cfg.auto_paste {
+                        "on · keyboard permission"
+                    } else {
+                        "off · Ctrl+V"
+                    }
+                ),
+                format!("Local server        {}", self.cfg.local_url),
             ],
             Page::Recovery => self
                 .sessions
@@ -255,6 +288,11 @@ impl App {
             Field::Storage => {
                 cfg.max_storage_mb = value.parse().context("Enter MiB as a number")?
             }
+            Field::Model => cfg.model = value,
+            Field::LocalUrl => {
+                Provider::Ollama.endpoint(&value)?;
+                cfg.local_url = value;
+            }
             Field::Language => {
                 if value.len() > 8 || !value.chars().all(|c| c.is_ascii_alphabetic() || c == '-') {
                     bail!("Use an ISO language code, such as en or hi, or leave empty");
@@ -271,6 +309,7 @@ impl App {
                 "Outside allowed range: chunks 10–120s; recording 10–7200s; retention 15–365 days; storage 32–4096 MiB"
             );
         }
+        cfg.validate()?;
         save(&cfg)?;
         self.cfg = cfg;
         self.status = "Saved. Restart Blab to apply shortcut/microphone changes.".into();
@@ -396,6 +435,9 @@ fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
                         Ok(()) => {
                             if app.page == Page::Onboarding {
                                 app.onboarding_step += 1;
+                                if app.onboarding_step == 4 {
+                                    app.selected = usize::from(app.cfg.auto_paste);
+                                }
                             }
                         }
                     }
@@ -459,10 +501,18 @@ fn tui(cfg: Config, onboarding: bool, recordings: bool) -> Result<()> {
         }
         if key.code == KeyCode::Char('s')
             && !app.busy
-            && ((app.page == Page::Report && has_issues(&app.report))
+            && ((app.page == Page::Onboarding && app.onboarding_step == 3)
+                || (app.page == Page::Report && has_issues(&app.report))
                 || (app.page == Page::Onboarding && app.onboarding_step == 0))
         {
-            app.skip_checks();
+            if app.page == Page::Onboarding && app.onboarding_step == 3 {
+                app.onboarding_step = 4;
+                app.selected = usize::from(app.cfg.auto_paste);
+                app.status =
+                    "Key skipped. No key, no transcription. Add one whenever you're ready.".into();
+            } else {
+                app.skip_checks();
+            }
             continue;
         }
         if key.code == KeyCode::Char('c') && app.page == Page::Report {
@@ -525,19 +575,39 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                 false,
             ),
             2 => {
-                if app.cfg.keys().is_ok() {
-                    app.onboarding_step = 3;
+                app.go(Page::Providers);
+                app.selected = Provider::ALL
+                    .iter()
+                    .position(|provider| *provider == app.cfg.provider)
+                    .unwrap_or(0);
+            }
+            3 => {
+                if !app.cfg.provider.needs_key() {
+                    app.input(
+                        Field::Model,
+                        "Audio model installed on your Ollama server",
+                        app.cfg.model.clone(),
+                        false,
+                    );
+                } else if app.cfg.keys().is_ok() {
+                    app.onboarding_step = 4;
+                    app.selected = usize::from(app.cfg.auto_paste);
                 } else {
                     app.input(
                         Field::AddKey,
-                        "Add Groq API key (hidden)",
+                        &format!("Add {} API key (hidden)", app.cfg.provider.name()),
                         String::new(),
                         true,
                     );
                 }
             }
+            4 => {
+                app.cfg.auto_paste = app.selected == 1;
+                save(&app.cfg)?;
+                app.onboarding_step = 5;
+                app.selected = 0;
+            }
             _ => {
-                app.cfg.keys()?;
                 app.cfg.setup_complete = true;
                 save(&app.cfg)?;
                 app.history.clear();
@@ -559,14 +629,13 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
             4 | 5 => {
                 let start = app.selected == 4;
                 if start {
-                    app.cfg.keys()?;
                     save(&app.cfg)?;
                 }
                 let tx = tx.clone();
                 let skip_checks = app.checks_skipped;
                 app.busy = true;
                 app.status = if start {
-                    "Starting listener. Confirm KDE's shortcut dialog if shown."
+                    "Starting listener. Your desktop may ask to approve the shortcut."
                 } else {
                     "Stopping listener…"
                 }
@@ -618,7 +687,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
         Page::Pool => match key {
             KeyCode::Char('a') => app.input(
                 Field::AddKey,
-                "Add Groq API key (hidden)",
+                &format!("Add {} API key (hidden)", app.cfg.provider.name()),
                 String::new(),
                 true,
             ),
@@ -636,7 +705,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                     false,
                 ),
             KeyCode::Char('r') => {
-                let _ = fs::remove_file(config::state_dir().join("pool.json"));
+                let _ = fs::remove_file(config::state_dir().join(app.cfg.provider.state_file()));
                 app.status = "Cleared saved cooldown/rejection state.".into();
             }
             KeyCode::Char('h') => {
@@ -654,7 +723,38 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
             }
             _ => {}
         },
+        Page::Providers if key == KeyCode::Enter => {
+            app.cfg.provider = Provider::ALL[app.selected.min(3)];
+            app.cfg.model = app.cfg.provider.default_model().into();
+            if app.cfg.provider == Provider::Sarvam {
+                app.cfg.chunk_seconds = app.cfg.chunk_seconds.min(25);
+            }
+            save(&app.cfg)?;
+            app.health.clear();
+            app.back();
+            if app.page == Page::Onboarding {
+                app.onboarding_step = 3;
+            }
+            app.status = format!(
+                "{} selected. Restart the listener after changing providers.",
+                app.cfg.provider.name()
+            );
+        }
         Page::Settings if key == KeyCode::Enter => {
+            if app.selected == 7 {
+                app.go(Page::Providers);
+                app.selected = Provider::ALL
+                    .iter()
+                    .position(|provider| *provider == app.cfg.provider)
+                    .unwrap_or(0);
+                return Ok(());
+            }
+            if app.selected == 9 {
+                app.cfg.auto_paste = !app.cfg.auto_paste;
+                save(&app.cfg)?;
+                app.status = "Saved. Restart the listener to apply paste permissions.".into();
+                return Ok(());
+            }
             let c = &app.cfg;
             let (field, label, value) = match app.selected {
                 0 => (
@@ -686,6 +786,12 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                     Field::Storage,
                     "Recording storage cap in MiB · 32–4096",
                     c.max_storage_mb.to_string(),
+                ),
+                8 => (Field::Model, "Transcription model", c.model.clone()),
+                10 => (
+                    Field::LocalUrl,
+                    "Ollama endpoint (local HTTP or remote HTTPS)",
+                    c.local_url.clone(),
                 ),
                 _ => (
                     Field::Language,
@@ -952,10 +1058,13 @@ pub fn import_keys(path: &Path, cfg: &Config) -> Result<usize> {
         bail!("Key import file exceeds 1 MiB; choose a small env file");
     }
     let content = fs::read_to_string(path).context("Cannot read key import file")?;
-    let mut keys = config::parse_keys(&content);
+    let mut keys: Vec<_> = config::parse_keys(&content)
+        .into_iter()
+        .filter(|(name, _)| cfg.provider.matches_key(name))
+        .collect();
     // The supplied Desktop/.env labels a Groq-format key GROK_API_KEY.
     // Accept that known spelling only when the value actually has Groq's prefix.
-    if keys.is_empty() {
+    if keys.is_empty() && cfg.provider == Provider::Groq {
         for line in content.lines() {
             if let Some((name, value)) = line.split_once('=') {
                 let value = value.trim().trim_matches(['\'', '"']);
@@ -966,7 +1075,7 @@ pub fn import_keys(path: &Path, cfg: &Config) -> Result<usize> {
         }
     }
     if keys.is_empty() {
-        bail!("No GROQ_API_KEY or numbered Groq keys found");
+        bail!("No {} entries found", cfg.provider.key_name());
     }
     let mut values: Vec<String> = keys.into_iter().map(|(_, v)| v).collect();
     values.sort();
@@ -974,28 +1083,47 @@ pub fn import_keys(path: &Path, cfg: &Config) -> Result<usize> {
     write_keys(cfg, &values)?;
     Ok(values.len())
 }
-fn write_keys(cfg: &Config, values: &[String]) -> Result<()> {
-    if values.iter().any(|v| {
-        !v.starts_with("gsk_")
-            || !(20..=512).contains(&v.len())
-            || !v
+fn merge_keys(cfg: &Config, existing: &str, values: &[String]) -> Result<String> {
+    if values.iter().any(|value| {
+        !(8..=1024).contains(&value.len())
+            || !value
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                .all(|byte| byte.is_ascii_graphic() && !b"\"'\\".contains(&byte))
+            || (cfg.provider == Provider::Groq && !value.starts_with("gsk_"))
     }) {
-        bail!("Use Groq API keys beginning with gsk_");
+        bail!(
+            "Enter a valid {} API key, without spaces or quotes",
+            cfg.provider.name()
+        );
     }
-    if values.is_empty() {
-        bail!("Keep at least one saved key");
-    }
-    store::private_dir(cfg.key_file.parent().context("key_file has no parent")?)?;
-    let text = values
-        .iter()
-        .enumerate()
-        .map(|(i, v)| format!("GROQ_API_KEY_{}={}\n", i + 1, v))
+    let mut text = existing
+        .lines()
+        .filter(|line| {
+            !line
+                .trim()
+                .strip_prefix("export ")
+                .unwrap_or(line.trim())
+                .split_once('=')
+                .is_some_and(|(name, _)| cfg.provider.matches_key(name.trim()))
+        })
+        .map(|line| format!("{line}\n"))
         .collect::<String>();
+    for (index, value) in values.iter().enumerate() {
+        text.push_str(&format!(
+            "{}_{}={}\n",
+            cfg.provider.key_name(),
+            index + 1,
+            value
+        ));
+    }
+    Ok(text)
+}
+fn write_keys(cfg: &Config, values: &[String]) -> Result<()> {
+    let existing = fs::read_to_string(&cfg.key_file).unwrap_or_default();
+    let text = merge_keys(cfg, &existing, values)?;
+    store::private_dir(cfg.key_file.parent().context("key_file has no parent")?)?;
     store::atomic(&cfg.key_file, text.as_bytes())?;
-    // Explicit pool editing re-enables previously rejected keys for a fresh check.
-    let _ = fs::remove_file(config::state_dir().join("pool.json"));
+    let _ = fs::remove_file(config::state_dir().join(cfg.provider.state_file()));
     Ok(())
 }
 pub fn run(args: &[String], onboarding: bool) -> Result<()> {
@@ -1049,6 +1177,20 @@ pub fn doctor() -> Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn editing_one_providers_keys_preserves_the_others_and_allows_removal() {
+        let cfg = Config::default();
+        let original = "OPENAI_API_KEY=sk-original\nSARVAM_API_KEY=sarvam-original\nGROQ_API_KEY=gsk_original\n";
+        let saved = merge_keys(&cfg, original, &["gsk_replacement".into()]).unwrap();
+        assert!(saved.contains("OPENAI_API_KEY=sk-original"));
+        assert!(saved.contains("SARVAM_API_KEY=sarvam-original"));
+        assert!(!saved.contains("gsk_original"));
+        assert!(
+            !merge_keys(&cfg, &saved, &[])
+                .unwrap()
+                .contains("GROQ_API_KEY")
+        );
+    }
     #[test]
     fn install_hints_only_name_missing_packages() {
         let missing = vec![

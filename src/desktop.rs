@@ -153,7 +153,6 @@ fn stop(active: &mut Option<Active>) -> &'static str {
 }
 pub fn daemon() -> Result<()> {
     let cfg = Config::load()?;
-    cfg.keys()?; // Fail at startup, rather than silently missing the first recording.
     store::private_dir(&config::state_dir())?;
     store::cleanup(&cfg)?;
     let runtime = config::runtime_dir()?;
@@ -234,9 +233,13 @@ async fn run(cfg: Config) -> Result<()> {
         gate.allow();
     }
     let mut paste_setup = Box::pin(paste::Keyboard::connect());
-    let mut paste_pending = true;
-    let mut paste_problem =
-        "permission-unavailable: restart Blab to request keyboard access".to_string();
+    let mut paste_pending = cfg.auto_paste;
+    let mut paste_problem = if cfg.auto_paste {
+        "permission-unavailable: restart Blab to request keyboard access"
+    } else {
+        "disabled"
+    }
+    .to_string();
     let mut keyboard: Option<Arc<paste::Keyboard>> = None;
     let mut paste_task: Option<tokio::task::JoinHandle<()>> = None;
     loop {

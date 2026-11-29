@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+use crate::provider::Provider;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -11,6 +12,9 @@ use std::{
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub setup_complete: bool,
+    pub provider: Provider,
+    pub auto_paste: bool,
+    pub local_url: String,
     pub shortcut: String,
     pub model: String,
     pub language: String,
@@ -25,6 +29,9 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             setup_complete: false,
+            provider: Provider::Groq,
+            auto_paste: false,
+            local_url: "http://localhost:11434/v1".into(),
             shortcut: "Meta+Space".into(),
             model: "whisper-large-v3-turbo".into(),
             language: String::new(),
@@ -41,10 +48,23 @@ impl Config {
     pub fn load() -> Result<Self> {
         let path = config_dir().join("config.toml");
         let mut cfg: Self = if path.exists() {
-            toml::from_str(&fs::read_to_string(path)?).context("Invalid Blab config.toml")?
+            let text = fs::read_to_string(path)?;
+            let mut parsed: Self = toml::from_str(&text).context("Invalid Blab config.toml")?;
+            // Preserve the already-approved paste behavior of pre-preference installs.
+            let values: toml::Value = toml::from_str(&text)?;
+            if parsed.setup_complete && values.get("auto_paste").is_none() {
+                parsed.auto_paste = true;
+            }
+            parsed
         } else {
             Self::default()
         };
+        cfg.validate()?;
+        cfg.retention_days = cfg.retention_days.max(15);
+        Ok(cfg)
+    }
+    pub fn validate(&self) -> Result<()> {
+        let cfg = self;
         if !(10..=120).contains(&cfg.chunk_seconds) {
             bail!("chunk_seconds must be 10–120");
         }
@@ -55,23 +75,38 @@ impl Config {
             bail!("retention_days must be 1–365 and max_storage_mb 32–4096");
         }
         // Upgrade pre-0.1.2 retention settings without shortening saved audio protection.
-        cfg.retention_days = cfg.retention_days.max(15);
-        if !["whisper-large-v3", "whisper-large-v3-turbo"].contains(&cfg.model.as_str()) {
+        if cfg.provider == Provider::Groq
+            && !["whisper-large-v3", "whisper-large-v3-turbo"].contains(&cfg.model.as_str())
+        {
             bail!("Unsupported Whisper model");
         }
+        if cfg.model.is_empty()
+            || cfg.model.len() > 128
+            || !cfg
+                .model
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_./:".contains(&b))
+        {
+            bail!("Choose a valid transcription model identifier");
+        }
+        cfg.provider.endpoint(&cfg.local_url)?;
+        if cfg.provider == Provider::Sarvam && cfg.chunk_seconds > 25 {
+            bail!("Sarvam REST needs chunks no longer than 25 seconds plus overlap");
+        }
         portal_trigger(&cfg.shortcut)?;
-        Ok(cfg)
+        Ok(())
     }
     pub fn keys(&self) -> Result<Vec<String>> {
         let mut entries: Vec<(String, String)> = std::env::vars_os()
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
-            .filter(|(k, v)| is_key_name(k) && !v.trim().is_empty())
+            .filter(|(k, v)| self.provider.matches_key(k) && !v.trim().is_empty())
             .collect();
         if self.key_file.exists() {
             entries.extend(parse_keys(
                 &fs::read_to_string(&self.key_file).context("Cannot read key_file")?,
             ));
         }
+        entries.retain(|(name, _)| self.provider.matches_key(name));
         entries.sort_by(|a, b| a.0.cmp(&b.0));
         let mut seen = HashSet::new();
         let keys: Vec<_> = entries
@@ -80,7 +115,11 @@ impl Config {
             .filter(|v| seen.insert(v.clone()))
             .collect();
         if keys.is_empty() {
-            bail!("No Groq keys. Add GROQ_API_KEY to ~/.config/blab/keys.env");
+            bail!(
+                "No {} API key. Open blab to add {}.",
+                self.provider.name(),
+                self.provider.key_name()
+            );
         }
         Ok(keys)
     }
@@ -123,9 +162,9 @@ pub fn portal_trigger(shortcut: &str) -> Result<String> {
     Ok(result.join("+"))
 }
 fn is_key_name(s: &str) -> bool {
-    s == "GROQ_API_KEY"
-        || s.strip_prefix("GROQ_API_KEY_")
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    Provider::ALL
+        .into_iter()
+        .any(|provider| provider.matches_key(s))
 }
 pub fn parse_keys(input: &str) -> Vec<(String, String)> {
     input

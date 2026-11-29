@@ -2,9 +2,8 @@
 use crate::{
     audio,
     config::{self, Config},
-    desktop,
-    groq::{self, Pool},
-    store,
+    desktop, store,
+    transcribe::{self, Pool},
 };
 use anyhow::{Context, Result, bail};
 use std::{
@@ -39,6 +38,14 @@ fn interrupt(child: &Arc<Mutex<Recorder>>) {
 }
 pub fn record() -> Result<()> {
     let cfg = Config::load()?;
+    if cfg.provider.needs_key() && cfg.keys().is_err() {
+        desktop::notify(
+            "Blab · bring a key to the yap party",
+            "No API key configured. Open blab, choose your provider, then add a key. Your microphone stayed off.",
+            true,
+        );
+        bail!("No API key configured");
+    }
     let runtime = config::runtime_dir()?;
     store::private_dir(&runtime)?;
     let _exclusive = store::Lock::acquire(&runtime.join("record.lock"))?;
@@ -152,7 +159,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
             .as_mut()
             .expect("API client exists when no error is recorded")
             .transcribe(path, &chunk, cfg)
-            .and_then(|p| groq::save_result(path, &chunk, &p))
+            .and_then(|p| transcribe::save_result(path, &chunk, &p))
         {
             Ok(()) => {}
             Err(error) => {
@@ -209,7 +216,7 @@ pub fn retry(path: &Path) -> Result<()> {
                 .exists()
             {
                 let pieces = pool.transcribe(&path, chunk, &cfg)?;
-                groq::save_result(&path, chunk, &pieces)?;
+                transcribe::save_result(&path, chunk, &pieces)?;
             }
         }
         let seconds = chunks
@@ -224,7 +231,7 @@ pub fn retry(path: &Path) -> Result<()> {
     result
 }
 fn finish(path: &Path, seconds: f64, count: usize, paste: bool) -> Result<()> {
-    let text = groq::render(&groq::read_pieces(path)?);
+    let text = transcribe::render(&transcribe::read_pieces(path)?);
     if text.trim().is_empty() {
         store::state(path, "silent", seconds, count)?;
         desktop::notify("Blab · nothing to paste", "The clipboard was kept.", false);
@@ -233,7 +240,7 @@ fn finish(path: &Path, seconds: f64, count: usize, paste: bool) -> Result<()> {
     store::atomic(&path.join("transcript.txt"), text.as_bytes())?;
     store::atomic(&config::state_dir().join("latest.txt"), text.as_bytes())?;
     desktop::clipboard(&text)?;
-    if paste {
+    if paste && Config::load()?.auto_paste {
         desktop::try_paste();
     }
     store::state(path, "complete", seconds, count)?;

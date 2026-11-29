@@ -89,7 +89,11 @@ pub fn capture(
             live.sync_data()?;
             emit(path, Some(cfg), &prefix, &pcm, core_start, index, &tx)?;
             fs::remove_file(path.join(format!("live-{index:04}.pcm")))?;
-            prefix = pcm[pcm.len().saturating_sub(OVERLAP)..].to_vec();
+            prefix = if cfg.provider.word_timestamps() {
+                pcm[pcm.len().saturating_sub(OVERLAP)..].to_vec()
+            } else {
+                Vec::new()
+            };
             core_start = total;
             pcm.clear();
             index += 1;

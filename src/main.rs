@@ -2,11 +2,12 @@
 mod audio;
 mod config;
 mod desktop;
-mod groq;
 mod paste;
 mod pause;
+mod provider;
 mod setup;
 mod store;
+mod transcribe;
 mod worker;
 
 fn main() {
@@ -34,7 +35,7 @@ fn run() -> anyhow::Result<()> {
         "dashboard" | "tui" => setup::run(args.get(1..).unwrap_or_default(), false),
         "keys" => {
             let cfg = config::Config::load()?;
-            for status in groq::Pool::new(&cfg)?.health(&cfg.model) {
+            for status in transcribe::Pool::new(&cfg)?.health(&cfg.model) {
                 println!("{status}");
             }
             Ok(())

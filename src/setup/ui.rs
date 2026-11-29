@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Terminal-only rendering. No desktop, microphone, network, or listener calls.
 use super::{App, Page, has_issues};
+use crate::provider::Provider;
 use anyhow::Result;
 use ratatui::{
     DefaultTerminal, Frame,
@@ -59,6 +60,7 @@ pub(super) fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> 
         match app.page {
             Page::Onboarding => onboarding(frame, areas[1], app),
             Page::Home => home(frame, areas[1], app),
+            Page::Providers => providers(frame, areas[1], app),
             Page::Privacy => privacy(frame, areas[1]),
             _ => entries(frame, areas[1], app),
         }
@@ -133,7 +135,12 @@ fn home(frame: &mut Frame, area: Rect, app: &App) {
                 Line::from("your hold shortcut").fg(MUTED),
                 Line::from(""),
                 heading("Clipboard first."),
-                Line::from("Then a best-effort paste.").fg(MUTED),
+                Line::from(if app.cfg.auto_paste {
+                    "Then a best-effort paste."
+                } else {
+                    "Ctrl+V. Your move."
+                })
+                .fg(MUTED),
                 Line::from(""),
                 heading("No telemetry. No Blab cloud."),
                 Line::from("p  privacy & source").fg(MUTED),
@@ -152,60 +159,55 @@ fn onboarding(frame: &mut Frame, area: Rect, app: &App) {
     });
     frame.render_widget(block, area);
     let parts = Layout::vertical([Constraint::Length(2), Constraint::Min(10)]).split(inner);
-    let names = ["Desktop", "Shortcut", "API key", "Go yap"];
-    let mut steps = vec![Span::styled(
-        format!("Step {} of 4   ", app.onboarding_step + 1),
-        Style::default().fg(MUTED),
-    )];
-    for (i, name) in names.into_iter().enumerate() {
-        let color = if i == app.onboarding_step {
-            ORANGE
-        } else if i < app.onboarding_step {
-            Color::Green
-        } else {
-            EDGE
-        };
-        steps.push(Span::styled(
-            format!(
-                "{} {name}",
-                if i < app.onboarding_step {
-                    "●"
+    let names = [
+        "Desktop",
+        "Shortcut",
+        "Provider",
+        "Key / model",
+        "Paste",
+        "Go yap",
+    ];
+    let steps = Line::from(vec![Span::styled(
+        format!(
+            "Step {} of 6  ·  {}",
+            app.onboarding_step + 1,
+            names[app.onboarding_step.min(5)]
+        ),
+        Style::default().fg(ORANGE),
+    )]);
+    frame.render_widget(Paragraph::new(steps), parts[0]);
+    if app.onboarding_step == 4 {
+        frame.render_widget(
+            Paragraph::new(vec![
+                heading("Clipboard always. Extra permission? Your call."),
+                Line::from(""),
+                Line::from("Paste asks the desktop for keyboard control to send Paste."),
+                Line::from("Copy only skips that session entirely. Ctrl+V still slaps."),
+                Line::from(""),
+                Line::from(if app.selected == 0 {
+                    "› Copy only · lean, mean, Ctrl+V machine"
                 } else {
-                    "○"
-                }
-            ),
-            Style::default().fg(color),
-        ));
-        if i < 3 {
-            steps.push(Span::styled("  ›  ", Style::default().fg(EDGE)));
-        }
+                    "  Copy only · lean, mean, Ctrl+V machine"
+                })
+                .fg(if app.selected == 0 { ORANGE } else { MUTED }),
+                Line::from(if app.selected == 1 {
+                    "› Copy + paste · grant keyboard permission"
+                } else {
+                    "  Copy + paste · grant keyboard permission"
+                })
+                .fg(if app.selected == 1 { ORANGE } else { MUTED }),
+            ])
+            .wrap(Wrap { trim: false }),
+            parts[1],
+        );
+        return;
     }
-    frame.render_widget(Paragraph::new(Line::from(steps)), parts[0]);
     let (title, detail, action) = match app.onboarding_step {
-        0 => (
-            "A keyboard for your voice",
-            "Hold a shortcut. Say the thing. Release.\nBlab saves your words, copies them, and tries to paste.\n\nFirst, check this desktop. Then choose your shortcut\nand add a Groq API key. Audio is sent to Groq for transcription.\n\nNo telemetry. Press p for privacy, permissions, and source.",
-            "Check this desktop".to_string(),
-        ),
-        1 => (
-            "Make it your shortcut",
-            "Pick a combination you can comfortably hold while speaking.\nKDE asks you to approve it when the listener starts.\n\nRelease ends capture immediately. No extra wait.",
-            format!("Choose shortcut: {}", app.cfg.shortcut),
-        ),
-        2 => (
-            "Give your voice somewhere to go",
-            "Blab uses Groq Whisper. Keys stay in a private local file.\nAdd, remove, or check them later in the control center.\n\nAudio chunks and key health checks go to Groq over HTTPS.",
-            if app.cfg.keys().is_ok() {
-                "Use saved API keys".into()
-            } else {
-                "Add a Groq API key".into()
-            },
-        ),
-        _ => (
-            "You're ready to yap",
-            "The tiny shortcut listener can start at login.\nThe mic and transcription worker run only when needed.\n\nKDE may request keyboard control for automatic Paste.\nBlab requests no screen or pointer access.\n\nYour transcript is saved before clipboard delivery.\nIf paste misses, Ctrl+V is your next move.",
-            format!("Start Blab with {}", app.cfg.shortcut),
-        ),
+        0 => ("A keyboard for your voice", "Hold a shortcut. Say the thing. Release.\nSaved first. Copied next. Paste only if you choose it.\n\nWe'll check this desktop, choose a shortcut and provider,\nand get out of your way. No telemetry. p for privacy.".into(), "Check this desktop".to_string()),
+        1 => ("Make it your shortcut", "Pick a combination you can comfortably hold.\nYour desktop may ask you to approve it.\n\nRelease ends capture immediately. No extra wait.".into(), format!("Choose shortcut: {}", app.cfg.shortcut)),
+        2 => ("Pick the engine. Keep the keybinding.", "Groq is the default: fast cloud Whisper. Recommended.\nOllama, Sarvam, and OpenAI live under Experimental.\n\nOnly the selected provider gets your audio.\nLocal inference runs on your server, not in the listener.".into(), format!("Choose provider · {}", app.cfg.provider.name())),
+        3 => ("Bring a key to the yap party", format!("{}\n{}\n\n{}\n\nKeys stay in private local files. s skips this step.", app.cfg.provider.name(), app.cfg.provider.key_url(), if app.cfg.provider == Provider::Groq { "Free tier available. Limits apply. Not Elon's Grok." } else if app.cfg.provider == Provider::Ollama { "No key needed locally. Choose an installed audio model." } else { "Your provider's pricing and limits apply." }), if app.cfg.provider.needs_key() { if app.cfg.keys().is_ok() { "Use saved key".into() } else { "Add API key".into() } } else { "Choose audio model".into() }),
+        _ => ("You're ready to yap", format!("Listener at login. Mic and API worker only when needed.\n\nProvider: {}\nPaste: {}\n\nSkip a cloud key? Recording stays off until you add one.\nYour desktop shortcut and your words remain yours.", app.cfg.provider.name(), if app.cfg.auto_paste { "on · keyboard permission requested" } else { "off · Ctrl+V, baby" }), format!("Start Blab with {}", app.cfg.shortcut)),
     };
     let mut lines = vec![heading(title), Line::from("")];
     lines.extend(detail.lines().map(Line::from));
@@ -214,23 +216,57 @@ fn onboarding(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), parts[1]);
 }
 
+fn providers(frame: &mut Frame, area: Rect, app: &App) {
+    let parts = Layout::vertical([Constraint::Length(6), Constraint::Min(6)]).split(area);
+    let items: Vec<_> = app.rows().into_iter().map(ListItem::new).collect();
+    frame.render_stateful_widget(
+        List::new(items)
+            .block(card(" Provider · Experimental "))
+            .highlight_style(Style::default().fg(ORANGE).bold())
+            .highlight_symbol(" › "),
+        parts[0],
+        &mut ListState::default().with_selected(Some(app.selected)),
+    );
+    let provider = Provider::ALL[app.selected.min(3)];
+    let detail = match provider {
+        Provider::Groq => {
+            "Recommended. Fast cloud Whisper. Free tier, with limits.\nNot Elon's Grok. Different q. Different party."
+        }
+        Provider::Ollama => {
+            "Local inference. Bring an audio-capable Ollama server and model.\nBlab never downloads a model or starts your inference server."
+        }
+        Provider::Sarvam => {
+            "Cloud transcription with Saaras v4. Native-script Indian languages.\nYour provider's API charges and limits apply."
+        }
+        Provider::OpenAi => {
+            "Cloud transcription with gpt-transcribe.\nA ChatGPT subscription does not include API credits."
+        }
+    };
+    frame.render_widget(
+        Paragraph::new(format!("{detail}\n\n{}", provider.key_url()))
+            .wrap(Wrap { trim: false })
+            .block(card(" Your engine ")),
+        parts[1],
+    );
+}
+
 fn privacy(frame: &mut Frame, area: Rect) {
     let lines = vec![
         heading("OPEN SOURCE · GPLv3 · Inspect every line"),
         Line::from("https://github.com/akshay-abraham/blab").fg(Color::Cyan),
         Line::from(""),
-        heading("NETWORK · Groq only from Blab itself"),
-        Line::from("Audio chunks + model/language options go to Groq over HTTPS."),
-        Line::from("Key health checks contact Groq too. No telemetry or Blab cloud."),
+        heading("NETWORK · Your selected provider only"),
+        Line::from("Audio + model/language options go to your chosen endpoint."),
+        Line::from("Key checks contact that provider. No telemetry or Blab cloud."),
         Line::from(""),
-        heading("DESKTOP · Keyboard control for Paste"),
-        Line::from("KDE grants keyboard access. Blab sends only the Paste key."),
-        Line::from("No screen or pointer access requested. No keystrokes recorded."),
+        heading("DESKTOP · Paste is your choice"),
+        Line::from("Copy only opens no keyboard-control session. Just Ctrl+V."),
+        Line::from("Opt in: keyboard permission for Paste. No screen or pointer."),
         Line::from(""),
         heading("LOCAL · Your words have a safety net"),
         Line::from("Audio + text: private files, unencrypted, kept at least 15 days."),
         Line::from("Clipboard is shared with your desktop; history may retain text."),
-        Line::from("Only explicit actions check Groq or ask the listener to do work.").fg(MUTED),
+        Line::from("Only explicit actions check providers or ask the listener to work.").fg(MUTED),
     ];
     frame.render_widget(
         Paragraph::new(lines)
@@ -303,7 +339,14 @@ fn footer(frame: &mut Frame, area: Rect, app: &App) {
         Page::Onboarding if app.onboarding_step == 0 => {
             "→ or Enter check desktop · s skip checks · ← or Esc back"
         }
+        Page::Onboarding if app.onboarding_step == 3 => {
+            "Enter add / continue · s skip key · ← or Esc back"
+        }
+        Page::Onboarding if app.onboarding_step == 4 => {
+            "↑ ↓ choose · Enter confirm · ← or Esc back"
+        }
         Page::Onboarding => "→ or Enter continue · ← or Esc back",
+        Page::Providers => "↑ ↓ choose · Enter select · ← or Esc back",
         Page::Privacy => "← or Esc back · source link above",
         _ => "↑ ↓ choose · → or Enter open · p privacy · ← or Esc back",
     };
