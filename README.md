@@ -37,6 +37,9 @@ Sam Altman and I are coming for every megabyte wasted on a microphone button. *S
 
 **Trust me, this thing absolutely flies.** [Try it](#-install) on your ancient laptop, or the one keeping a million Chrome tabs on life support. [Learn how](#where-the-speed-comes-from).
 
+> [!NOTE]
+> **Privacy:** Blab sends your recorded audio to **Groq by default** for transcription. No telemetry. Audio and transcripts are also saved on your machine, unencrypted. [Privacy details](SECURITY.md).
+
 ## ⚡ Install
 
 ### Cargo · recommended
