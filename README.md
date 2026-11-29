@@ -32,9 +32,9 @@ Rust **1.89+** and a C compiler are needed to build. Setup checks the desktop's 
 | Phase | App RAM |
 | --- | --- |
 | Idle listener | **5.9 MiB** |
-| Recording + transcription | **24.4 MiB** sampled peak |
+| Recording + transcription | **24.2 MiB** sampled peak |
 
-RSS samples from the experimental build with Groq. [Method, PSS, and raw results](docs/PERFORMANCE.md). Local model-server RAM is extra.
+RSS samples from 0.3.0 with Groq. [Method, PSS, and raw results](docs/PERFORMANCE.md). Local model-server RAM is extra.
 
 - **Idle:** the hotkey listener waits. No recorder, API worker, or TUI running in the background.
 - **Mic first:** capture starts before the HTTP client and notifications.

@@ -4,14 +4,14 @@ Voice typing should feel like another key on your keyboard. Here is what we meas
 
 ## Measured RAM
 
-Optimized **0.3.0-rc.1**, app source `d9083eb`, measured 2026-11-29. Intel i3-4005U, about 3.7 GiB RAM, Fedora 45 / KDE Plasma 6.8.3 / Wayland, Linux 7.3.4, PipeWire 1.6.12. Rust 1.100.1, optimization level 3, thin LTO. New-install copy-only behavior.
+Optimized **0.3.0**, app source `952e7a5`, measured 2026-11-29. Intel i3-4005U, about 3.7 GiB RAM, Fedora 45 / KDE Plasma 6.8.3 / Wayland, Linux 7.3.4, PipeWire 1.6.12. Rust 1.100.1, optimization level 3, thin LTO. New-install copy-only behavior.
 
 | Phase | RSS | PSS |
 | --- | --- | --- |
-| Idle, 10 seconds | **5.9 MiB** | **3.9 MiB** |
-| Active trial 1, sampled peak | 24.2 MiB | 11.0 MiB |
-| Active trial 2, sampled peak | 24.4 MiB | 11.7 MiB |
-| Active trial 3, sampled peak | 24.3 MiB | 11.0 MiB |
+| Idle, 10 seconds | **5.9 MiB** | **4.0 MiB** |
+| Active trial 1, sampled peak | 24.2 MiB | 11.9 MiB |
+| Active trial 2, sampled peak | 22.9 MiB | 10.9 MiB |
+| Active trial 3, sampled peak | 22.7 MiB | 10.7 MiB |
 
 Idle: one process, one thread, **0 observed CPU ticks over 10 seconds**. Active totals include the listener plus recording/API worker and native helpers observed in its cgroup. These are samples from one machine, not universal limits. RSS counts resident shared pages in each process; PSS apportions shared pages and better estimates their combined physical share.
 
@@ -24,7 +24,7 @@ Idle: one process, one thread, **0 observed CPU ticks over 10 seconds**. Active 
 - Active sampling uses listener descendants plus the worker's transient service cgroup, including `pw-record`, `notify-send`, and `xsel` when observed. A helper shorter than 100 ms may be missed. Totals stop when the worker service finishes.
 - Shared desktop, PipeWire, Xvfb, network services, test playback, sampler, and any external model server are excluded. They are existing infrastructure or test fixtures, rather than processes launched by Blab. This is a controlled PipeWire/X11-clipboard worker measurement, not a full Wayland clipboard or automatic-paste benchmark.
 
-[Raw CSVs and summary](benchmarks/2026-11-29/) include exact KiB values, sample counts, process names, chunk counts, and the binary hash. [Public sample source](https://github.com/ggml-org/whisper.cpp/blob/master/samples/jfk.wav). API time, long/offline workloads, local model-server RAM, and a matched comparison with other apps need separate measurements.
+[Raw CSVs and summary](benchmarks/2026-11-29-v0.3.0/) include exact KiB values, sample counts, process names, chunk counts, and the binary hash. [Public sample source](https://github.com/ggml-org/whisper.cpp/blob/master/samples/jfk.wav). API time, long/offline workloads, local model-server RAM, and a matched comparison with other apps need separate measurements.
 
 To sample your own listener:
 

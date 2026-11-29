@@ -1,0 +1,80 @@
+{
+  "version": "0.3.0",
+  "source_commit": "952e7a5",
+  "date": "2026-11-29",
+  "binary_sha256": "6671125e6c8e436cf568b569c7fc8e1b1b003641e802a5c02ba5de335c3cb1ea",
+  "trials": [
+    {
+      "samples": 342,
+      "duration_ms": 34146,
+      "rss_min_kib": 14872,
+      "rss_peak_kib": 24816,
+      "pss_peak_kib": 12206,
+      "cpu_ticks": 21,
+      "max_processes": 3,
+      "names": [
+        "blab",
+        "pw-record",
+        "xsel"
+      ],
+      "trial": 1,
+      "chunks": 2,
+      "audio_seconds": 33.8863125,
+      "progress_before_release": true
+    },
+    {
+      "samples": 348,
+      "duration_ms": 34858,
+      "rss_min_kib": 13380,
+      "rss_peak_kib": 23404,
+      "pss_peak_kib": 11157,
+      "cpu_ticks": 24,
+      "max_processes": 3,
+      "names": [
+        "blab",
+        "pw-record",
+        "xsel"
+      ],
+      "trial": 2,
+      "chunks": 2,
+      "audio_seconds": 33.971625,
+      "progress_before_release": true
+    },
+    {
+      "samples": 342,
+      "duration_ms": 34182,
+      "rss_min_kib": 4828,
+      "rss_peak_kib": 23200,
+      "pss_peak_kib": 10972,
+      "cpu_ticks": 32,
+      "max_processes": 4,
+      "names": [
+        "blab",
+        "notify-send",
+        "pw-record",
+        "xsel"
+      ],
+      "trial": 3,
+      "chunks": 2,
+      "audio_seconds": 33.395625,
+      "progress_before_release": true
+    }
+  ],
+  "idle_copy_only": {
+    "samples": 100,
+    "duration_ms": 9915,
+    "rss_min_kib": 6020,
+    "rss_peak_kib": 6020,
+    "pss_peak_kib": 4117,
+    "cpu_ticks": 0,
+    "max_processes": 1,
+    "names": [
+      "blab"
+    ]
+  },
+  "kernel": "7.3.4-300.fc45.x86_64",
+  "pipewire": "Linked with libpipewire 1.6.12",
+  "scope": "Listener plus isolated recording/API worker and native helpers observed in the worker cgroup",
+  "interval_ms": 100,
+  "method": "Real PipeWire virtual microphone; public 33s JFK sample; live Groq Turbo; private Xvfb/Xsel clipboard; copy-only real KDE listener"
+}
