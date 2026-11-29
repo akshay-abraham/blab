@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Blab
+Comment=Your mouth just got a keybinding
+Exec=blab
+Icon=io.github.blab.Dictation
+Terminal=true
+Categories=AudioVideo;Audio;
+StartupNotify=false
