@@ -144,7 +144,7 @@ impl App {
                         if *provider == Provider::Groq {
                             " · recommended"
                         } else {
-                            ""
+                            " · experimental"
                         }
                     )
                 })

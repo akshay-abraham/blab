@@ -5,9 +5,9 @@ Choose an engine during onboarding or in **Settings → Provider**. Groq is reco
 | Provider | Default | Credentials | Notes |
 | --- | --- | --- | --- |
 | Groq | `whisper-large-v3-turbo` | `GROQ_API_KEY` | Live audio tested; word timestamps and overlap |
-| Ollama | Choose an installed audio model | Optional `OLLAMA_API_KEY` | Audio-capable server required; HTTP allowed on localhost, remote servers require HTTPS |
-| Sarvam | `saaras:v4` | `SARVAM_API_KEY` | Native-script languages, word timestamps; REST clips stay below 30 seconds |
-| OpenAI | `gpt-transcribe` | `OPENAI_API_KEY` | Current transcription endpoint; API billing is separate from ChatGPT |
+| Ollama · experimental | Choose an installed audio model | Optional `OLLAMA_API_KEY` | Audio-capable server required; HTTP allowed on localhost, remote servers require HTTPS |
+| Sarvam · experimental | `saaras:v4` | `SARVAM_API_KEY` | Native-script languages, word timestamps; REST clips stay below 30 seconds |
+| OpenAI · experimental | `gpt-transcribe` | `OPENAI_API_KEY` | Current transcription endpoint; API billing is separate from ChatGPT |
 
 Change model names and the local-server URL in Settings. Blab never downloads a model or starts an inference server. An ordinary chat-only Ollama model cannot transcribe audio. Local server/model RAM is additional to Blab's own memory.
 

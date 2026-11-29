@@ -221,7 +221,7 @@ fn providers(frame: &mut Frame, area: Rect, app: &App) {
     let items: Vec<_> = app.rows().into_iter().map(ListItem::new).collect();
     frame.render_stateful_widget(
         List::new(items)
-            .block(card(" Provider · Experimental "))
+            .block(card(" Provider "))
             .highlight_style(Style::default().fg(ORANGE).bold())
             .highlight_symbol(" › "),
         parts[0],
