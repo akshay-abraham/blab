@@ -1,10 +1,10 @@
-# Bring your Linux
+# Linux testing checklist
 
-The experimental build includes saved adapters for Wayland, X11, audio services, and session startup. Build checks and physical desktop tests answer different questions. Check a desktop box after its core workflow passes; include versions and bug links.
+Test the configuration you use. Run the [short checklist](TESTING.md), then check the matching box in a PR with your exact versions and results. If anything fails, leave it unchecked and link a bug report. Add a row when your combination is missing.
 
 ## Physical desktop workflow
 
-- [x] **Fedora 45 · KDE Plasma 6.8.3 · Wayland:** user-tested hold, Groq English transcription, clipboard, notifications, and accepted 0.2.0 paste behavior. Candidate listener/portal readiness checked; its manual acceptance remains open.
+- [x] **Fedora 45 · KDE Plasma 6.8.3 · Wayland:** user-tested hold, Groq English transcription, clipboard, notifications, and accepted 0.2.0 paste behavior. The 0.3.0 listener/portal checks and controlled public-audio transcription passed; additional physical scenarios remain open.
 - [ ] **GNOME · Wayland:** verify backend/version, shortcut consent, lock, and paste.
 - [ ] **COSMIC · Wayland:** verify portal capabilities, release events, clipboard, and lock.
 - [ ] **Arch / derivatives · KDE or GNOME:** adapters implemented; add distribution and desktop versions.
@@ -41,6 +41,6 @@ These are x86_64 Linux container jobs, without a physical compositor. [Workflow]
 
 These are app/configuration results, rather than model accuracy benchmarks. [Provider setup](PROVIDERS.md).
 
-## Send a useful test report
+## Share your result
 
-Use [TESTING.md](TESTING.md). Include distribution, desktop, session type, portal/audio versions, provider/model, language, shortcut, and result. Mark **tested**, **partial**, or **failed**. Check the matching box in a PR and add notes or a bug link. Tiny fixes and polish count.
+Use [TESTING.md](TESTING.md). Include distribution, desktop, session type, portal/audio versions, provider/model, language, shortcut, and result. Mark **tested**, **partial**, or **failed**. Check the matching box in a PR and add notes or a bug link. Partial results and small fixes are welcome.

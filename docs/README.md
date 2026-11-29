@@ -1,6 +1,6 @@
-# The Blab field guide
+# Documentation
 
-Tiny app. Plenty of Linux out there. Here is the useful stuff without turning the front page into a manual.
+Installation, configuration, testing and contribution guides.
 
 | You want to… | Go here |
 | --- | --- |
@@ -12,10 +12,11 @@ Tiny app. Plenty of Linux out there. Here is the useful stuff without turning th
 | Follow package-channel progress | [Packaging](PACKAGING.md) |
 | See what has actually worked | [System and language checklist](SUPPORT.md) |
 | Understand the speed decisions and measurements | [Performance](PERFORMANCE.md) |
-| Test your weird Linux combination | [Contributor test checklist](TESTING.md) |
+| Test your Linux configuration | [Contributor test checklist](TESTING.md) |
 | Test the next candidate and see remaining work | [Release checklist](RELEASE-CHECKLIST.md) |
 | Release a new version or configure CI publishing | [Releasing](RELEASING.md) |
-| See implemented adapters and remaining work | [Roadmap](ROADMAP.md) |
+| See the next update and feature milestone | [Roadmap](ROADMAP.md) |
+| Prepare the next announcement | [Launch notes](LAUNCH.md) |
 | Send a fix or a compatibility report | [Contributing](../CONTRIBUTING.md) |
 | Understand keys, recordings, and clipboard privacy | [Security and privacy](../SECURITY.md) |
 
