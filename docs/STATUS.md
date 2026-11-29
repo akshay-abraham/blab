@@ -1,6 +1,6 @@
 # Where Blab stands
 
-Stable: **0.2.0**. This branch: **0.3.0-rc.1**, the next experimental build. Stable publication needs maintainer acceptance. [Candidate checklist](RELEASE-CHECKLIST.md).
+**0.3.0 release preparation.** The maintainer authorized automated testing and publication on 2026-11-29. Additional platform/provider combinations retain their experimental status. [Validation checklist](RELEASE-CHECKLIST.md).
 
 ## Implemented
 
@@ -25,13 +25,13 @@ The current source passes 31 default unit tests, three PTY tests, and an explici
 
 KDE Wayland has real-user Groq dictation evidence. The candidate restores the listener and approved paste session on that system. Other physical desktops, provider accounts, languages, suspend/device changes, and application-specific paste need contributors. See the exact [support matrix](SUPPORT.md).
 
-- [ ] Complete the candidate's manual acceptance checklist.
+- [x] Maintainer authorizes automated validation and publication; unperformed manual scenarios remain unchecked.
 - [ ] Live Ollama, Sarvam, and OpenAI transcription and language-quality checks.
 - [ ] Physical GNOME, COSMIC, other Wayland compositors, X11, and non-systemd sessions.
 - [ ] Keypress-to-audio latency, matched app comparisons, and slow/offline workloads.
 - [ ] Further disk exhaustion, clipboard hangs, process crashes, and power-loss fault injection.
 - [ ] Independent security review and reproducible binary builds.
 - [ ] Package-channel validation and signing: [packaging](PACKAGING.md).
-- [ ] Configure crates.io trusted publishing; local Cargo publishing remains available.
+- [x] Configure crates.io trusted publishing with GitHub OIDC; no long-lived Cargo token is stored in CI.
 
 [Performance evidence](PERFORMANCE.md) · [Roadmap](ROADMAP.md) · [Test your setup](TESTING.md).

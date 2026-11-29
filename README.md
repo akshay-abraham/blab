@@ -21,19 +21,9 @@ Rust **1.89+** and a C compiler are needed to build. Setup checks the desktop's 
 
 [Cargo](https://crates.io/crates/blab) · [Fedora / COPR](docs/PACKAGING.md#fedora-copr) · [Arch repository](docs/PACKAGING.md#custom-arch-repository) · [APT](docs/PACKAGING.md#apt)
 
-<sub>Package feeds are next; those links track their progress. Cargo installs stable; this branch previews the next release.</sub>
+<sub>See each channel for availability, prerequisites, and signed-repository instructions.</sub>
 
-<details>
-<summary>Try this branch</summary>
 
-```sh
-cargo install --git https://github.com/akshay-abraham/blab --branch next/0.3.0 --locked
-blab setup
-```
-
-Restart an existing listener after upgrading. Open `blab` for the everyday control center.
-
-</details>
 
 [Get a Groq key](https://console.groq.com/keys). Free tier, with limits. **Groq, not Elon's Grok.** Different q. Different party.
 

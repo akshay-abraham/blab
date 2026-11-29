@@ -49,6 +49,7 @@ Checked means implemented, with evidence linked beside it. Physical system/provi
 - [x] Key skip with a no-key notification before microphone access.
 - [ ] Live additional-provider/model validation, native Malayalam, mixed speech.
 - [ ] Vocabulary hints and broader audio-compatible server coverage.
+- [ ] Next-version local-model redesign: Groq for light hardware, external whisper.cpp and Parakeet setup commands with automatic connection. No bundled runtimes or model weights; local adapters stay experimental.
 
 ## Packages
 

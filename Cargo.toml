@@ -1,6 +1,6 @@
 [package]
 name = "blab"
-version = "0.3.0-rc.2"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Your mouth just got a keybinding. Performance-first Linux dictation in Rust."

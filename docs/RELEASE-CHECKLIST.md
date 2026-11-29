@@ -1,6 +1,6 @@
 # Candidate acceptance
 
-Candidate **0.3.0-rc.1**. Stable **0.2.0** remains published. An experimental RPM build is separate from stable release approval.
+**0.3.0.** The maintainer authorized release without another permission prompt or a manual test gate on 2026-11-29. Automated/package checks remain required. Unperformed physical tests below remain open.
 
 ## Automated evidence
 
@@ -13,9 +13,9 @@ Candidate **0.3.0-rc.1**. Stable **0.2.0** remains published. An experimental RP
 - [x] Current KDE listener restores shortcut and paste session; doctor passes.
 - [x] Optimized candidate measured at idle and during Groq public-sample transcription.
 
-## Manual checks before stable
+## Physical checks still welcome
 
-- [ ] Maintainer accepts this candidate and approves stable publication.
+- [x] Maintainer authorizes publication after automated checks.
 - [ ] Complete onboarding, choose shortcut/provider, navigate the control center.
 - [ ] Choose copy only: no keyboard-control prompt; hold/release and manual paste work.
 - [ ] Enable paste: approve keyboard-only access; try editor, browser field, terminal.

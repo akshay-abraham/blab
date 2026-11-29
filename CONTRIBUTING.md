@@ -29,4 +29,4 @@ For bugs, include the Blab version, Linux distribution, desktop/Wayland or X11 s
 
 Small PRs are easiest to verify. Disclose AI assistance when it helps reviewers understand the work; the author remains responsible for every line, license, and test. No CLA or copyright transfer is required. Follow the [community guidelines](CODE_OF_CONDUCT.md).
 
-Ordinary pushes run checks. Package/crate publication follows a release event, with separate experimental and stable channels. Maintainer acceptance is required before stable release. Report security concerns through [private security reporting](https://github.com/akshay-abraham/blab/security/advisories/new).
+Ordinary pushes run checks. Package/crate publication follows a release event, with separate experimental and stable channels. Stable release requires maintainer authorization; the maintainer may approve automated validation in place of a manual gate. Report security concerns through [private security reporting](https://github.com/akshay-abraham/blab/security/advisories/new).
