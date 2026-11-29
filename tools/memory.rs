@@ -103,6 +103,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut peak_pss = 0;
     let mut samples = 0;
     while start.elapsed() < Duration::from_secs(seconds) {
+        if samples > 0 && group.as_ref().is_some_and(|path| !path.exists()) {
+            break;
+        }
         let tick = Instant::now();
         let mut pids = BTreeSet::new();
         for root in &roots {

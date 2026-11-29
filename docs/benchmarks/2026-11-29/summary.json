@@ -1,0 +1,79 @@
+{
+  "version": "0.3.0-rc.1",
+  "source_commit": "d9083eb",
+  "date": "2026-11-29",
+  "binary_sha256": "2ff6a4df1eb824246a50cc746e08456560bc66d8aa8e37e5381daa8b94426b15",
+  "trials": [
+    {
+      "samples": 342,
+      "duration_ms": 34147,
+      "rss_min_kib": 6064,
+      "rss_peak_kib": 24780,
+      "pss_peak_kib": 11296,
+      "cpu_ticks": 20,
+      "max_processes": 3,
+      "names": [
+        "blab",
+        "pw-record"
+      ],
+      "trial": 1,
+      "chunks": 2,
+      "audio_seconds": 33.8543125,
+      "progress_before_release": true
+    },
+    {
+      "samples": 342,
+      "duration_ms": 34144,
+      "rss_min_kib": 15020,
+      "rss_peak_kib": 24948,
+      "pss_peak_kib": 11939,
+      "cpu_ticks": 21,
+      "max_processes": 3,
+      "names": [
+        "blab",
+        "notify-send",
+        "pw-record"
+      ],
+      "trial": 2,
+      "chunks": 2,
+      "audio_seconds": 33.8543125,
+      "progress_before_release": true
+    },
+    {
+      "samples": 342,
+      "duration_ms": 34149,
+      "rss_min_kib": 15104,
+      "rss_peak_kib": 24872,
+      "pss_peak_kib": 11234,
+      "cpu_ticks": 22,
+      "max_processes": 4,
+      "names": [
+        "blab",
+        "notify-send",
+        "pw-record",
+        "xsel"
+      ],
+      "trial": 3,
+      "chunks": 2,
+      "audio_seconds": 33.811625,
+      "progress_before_release": true
+    }
+  ],
+  "idle_copy_only": {
+    "samples": 100,
+    "duration_ms": 9914,
+    "rss_min_kib": 6068,
+    "rss_peak_kib": 6068,
+    "pss_peak_kib": 4040,
+    "cpu_ticks": 0,
+    "max_processes": 1,
+    "names": [
+      "blab"
+    ]
+  },
+  "kernel": "7.3.4-300.fc45.x86_64",
+  "pipewire": "Linked with libpipewire 1.6.12",
+  "scope": "Blab listener plus isolated worker cgroup; native capture, clipboard, and notification helpers when observed",
+  "interval_ms": 100,
+  "method": "Real PipeWire virtual microphone, 33-second public JFK sample, live Groq Turbo, private Xvfb/Xsel clipboard, copy-only listener on KDE Wayland"
+}

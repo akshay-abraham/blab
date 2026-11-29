@@ -10,6 +10,8 @@
 - Test builds and X11 events in Debian, Alpine/musl, Fedora, Arch, and openSUSE containers.
 - Append transcript progress instead of rereading the whole take after each chunk; bound recovery and transcript sizes.
 - Share the shortcut connection with lock monitoring, keep notification waits out of the listener, and add a standalone Rust RSS/PSS sampler.
+- Measure the optimized candidate: 5.9 MiB idle RSS and 24.4 MiB highest sampled active RSS across three live Groq public-audio trials; publish raw samples and method.
+- Shorten the README, update the website performance card, and prepare offline experimental COPR RPM builds.
 - No stable publication until the new candidate is tested and approved.
 
 ## 0.2.0: 2026-11-28

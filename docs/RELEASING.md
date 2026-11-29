@@ -14,6 +14,8 @@ git tag -a v0.2.0 -m 'Blab 0.2.0'
 git push origin v0.2.0
 ```
 
+Hyphenated version tags are published as GitHub prereleases without replacing the latest stable release. An experimental COPR build can test a pinned branch commit without publishing a stable Cargo/GitHub release. See [packaging](PACKAGING.md).
+
 The tag workflow reruns checks, verifies the tag matches Cargo and belongs to `main`, builds on Ubuntu 24.04, and creates a GitHub release containing the Linux x86_64 binary, license, README, and SHA-256 checksums. The binary requires glibc 2.39 or newer; Cargo installation remains the recommended portable route. A successful build does not certify additional desktops or distributions.
 
 ## Enable automatic crates.io publishing once

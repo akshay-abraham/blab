@@ -1,39 +1,46 @@
-# Support and test status
+# Bring your Linux
 
-The published Blab release targets **Groq + KDE Plasma on Wayland**. Broader Linux and provider support is a roadmap, not a compatibility guarantee. We welcome contributors to test, improve, and polish additional systems.
+The experimental build includes saved adapters for Wayland, X11, audio services, and session startup. Build checks and physical desktop tests answer different questions. Check a desktop box after its core workflow passes; include versions and bug links.
 
-## Systems
+## Physical desktop workflow
 
-Check a box only after the core workflow passes on that exact combination. Add versions, notes, and bug links in your PR.
+- [x] **Fedora 45 · KDE Plasma 6.8.3 · Wayland:** user-tested hold, Groq English transcription, clipboard, notifications, and accepted 0.2.0 paste behavior. Candidate listener/portal readiness checked; its manual acceptance remains open.
+- [ ] **GNOME · Wayland:** verify backend/version, shortcut consent, lock, and paste.
+- [ ] **COSMIC · Wayland:** verify portal capabilities, release events, clipboard, and lock.
+- [ ] **Arch / derivatives · KDE or GNOME:** adapters implemented; add distribution and desktop versions.
+- [ ] **Debian / Ubuntu / openSUSE · Wayland:** add separate rows for exact combinations.
+- [ ] **Sway / Hyprland / Niri / other WMs:** external press/release commands documented; verify compositor version and lock hook.
+- [ ] **KDE / GNOME / XFCE / Cinnamon / MATE / LXQt / Budgie · X11:** native shortcut and clipboard adapters implemented; physical tests needed.
+- [ ] **i3 / bspwm / Openbox · X11:** verify bindings, notifications, and lifecycle.
+- [ ] **Non-systemd sessions:** XDG autostart implemented; verify login, shutdown, and runtime-directory behavior.
+- [ ] **ARM64 / other architectures:** independent builds and hardware tests needed.
 
-- [x] **Fedora 45 · KDE Plasma 6.8.3 · Wayland**: user-tested hold, transcription, clipboard, manual paste, and notifications; English/Groq.
-- [ ] **Fedora Workstation · GNOME · Wayland**: not yet tested.
-- [ ] **Arch / derivatives · KDE · Wayland**: not yet tested.
-- [ ] **Arch / derivatives · GNOME · Wayland**: not yet tested.
-- [ ] **Pop!_OS / other distributions · COSMIC · Wayland**: not yet tested.
-- [ ] **Debian / Ubuntu / openSUSE · Wayland desktops**: not yet tested; add separate rows for exact combinations.
-- [ ] **Sway / Hyprland / Niri / other Wayland WMs**: not yet tested; missing shortcut portals need a native adapter.
-- [ ] **KDE / GNOME / XFCE / Cinnamon / MATE / LXQt / Budgie · X11**: planned X11 shortcut and clipboard adapters are needed first.
-- [ ] **i3 / bspwm / Openbox · X11**: planned X11 and session integration needed.
-- [ ] **Non-systemd distributions**: alternate session startup planned.
-- [ ] **ARM64 / musl / other Linux targets**: build and runtime tests needed.
+## Automated distribution checks
 
-Setup checks capabilities rather than rejecting a desktop by name. That does not certify an untested combination.
+| Userspace | Build, Rust tests, PTY, private Xvfb |
+| --- | --- |
+| Debian / glibc | Passed |
+| Alpine / musl | Passed |
+| Fedora | Passed |
+| Arch | Passed |
+| openSUSE Tumbleweed | Passed |
+
+These are x86_64 Linux container jobs, without a physical compositor. [Workflow](../.github/workflows/linux.yml). Setup checks capabilities and saves a plan; it does not certify systems by name. [Desktop adapters](PLATFORMS.md).
 
 ## Providers and languages
 
-| Provider / model | Status |
+| Provider / model | Evidence |
 | --- | --- |
-| Groq / Whisper Large V3 Turbo, English | User-tested; public-sample live API check also passed |
-| Groq / Whisper Large V3 | Implemented configuration; real dictation not yet tested |
-| Groq / Malayalam with the current automatic-language configuration | Reported unsuccessful; needs explicit-language and model comparisons |
-| Other languages and mixed-language speech | Not yet tested |
-| Sarvam / Saaras v4 | Planned; private API-key entry and Malayalam testing requested |
-| OpenAI transcription API | Planned |
-| Ollama / self-hosted ASR | Planned; speech capability and API compatibility must be verified |
+| Groq / Whisper Large V3 Turbo, English | User dictation and live public-audio requests |
+| Groq / Whisper Large V3 | Configurable; real dictation still needed |
+| Groq / Malayalam automatic detection | User reported unsuccessful output; compare explicit language and model |
+| Sarvam / Saaras v4 | Implemented; mocked request/auth/timestamps, live account and Malayalam checks pending |
+| OpenAI / gpt-transcribe | Implemented; mocked request/auth, live account checks pending |
+| Ollama / audio-capable model | Implemented API adapter; mocked request/auth, real model/server checks pending |
+| Other languages / mixed speech | Fluent-speaker quality checks needed |
 
-These are app/configuration results, not general accuracy benchmarks. The current release has no Sarvam or OpenAI provider implementation.
+These are app/configuration results, rather than model accuracy benchmarks. [Provider setup](PROVIDERS.md).
 
-## Help test your system
+## Send a useful test report
 
-Follow [TESTING.md](TESTING.md). Report the exact distribution, desktop, Wayland/X11 session, provider/model, language hint, shortcut, and result. Mark a combination **tested**, **partially working**, or **failed**. Your unusual Linux setup is welcome here; small fixes, measurements, UI polish, and documentation improvements all help.
+Use [TESTING.md](TESTING.md). Include distribution, desktop, session type, portal/audio versions, provider/model, language, shortcut, and result. Mark **tested**, **partial**, or **failed**. Check the matching box in a PR and add notes or a bug link. Tiny fixes and polish count.

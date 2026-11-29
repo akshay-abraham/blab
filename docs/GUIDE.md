@@ -1,131 +1,100 @@
-<p align="center"><img src="../assets/blab.svg" width="112" height="112" alt="Blab logo"></p>
+# Hold. Yap. Paste.
 
-# Blab
+Blab is a Linux dictation tool written in Rust. Hold your shortcut, speak, release. The selected provider transcribes chunks while you talk; the finished text lands on your clipboard with a notification. Automatic paste is optional.
 
-**Hold to speak. Release to copy.**
-
-A small Rust dictation app for Fedora KDE Plasma on Wayland. Hold **Meta+Space**, speak, then release. Blab finishes transcribing with Groq Whisper, saves the text, copies it to your clipboard, and sends a desktop notification. It then attempts automatic paste through the desktop keyboard portal. Clipboard delivery remains the primary result.
-
-Blab is **AI-assisted and vibe coded with OpenAI Codex**, with direction and review from its human author. Treat this as an early project: the tests and documented limits matter more than claims about speed or reliability. Contributions, independent review, and reproducible measurements are welcome.
-
-## What it does
-
-- Keeps an event-driven shortcut listener asleep between events. No microphone capture while idle.
-- Starts a separate worker for recording and transcription; it exits after finishing.
-- Captures 16 kHz mono PCM through the native PipeWire recorder.
-- Transcribes bounded chunks while you speak, with a one-second context overlap and word timestamps to merge boundaries.
-- Supports adding API keys and checking their health; retry and fallback details are handled automatically.
-- Saves audio and chunk results incrementally, so failed sessions can resume without redoing successful chunks.
-- Adds paragraph breaks from pauses and sentence boundaries without an extra LLM request or rewriting your speech.
-- Provides a **Ratatui + Crossterm** setup interface for credentials, health checks, microphone selection, limits, and recovery.
-- Rotates diagnostic logs and cleans up old sessions. Logs contain operational events, never full keys, audio, or transcripts.
-
-The SVG logo in `assets/` is used by the desktop launcher and notifications. The TUI uses a plain text header without terminal image rendering.
-
-## Install from source
-
-Requirements: a current Rust toolchain supporting edition 2024, a C compiler for TLS dependencies, KDE Plasma on Wayland with the Global Shortcuts portal, PipeWire, `pw-record`, `wl-copy`, `notify-send`, and a working Groq API key. `wpctl` is used by setup diagnostics.
-
-On Fedora KDE, the relevant runtime packages are normally `pipewire-utils`, `wl-clipboard`, `libnotify`, and `wireplumber`. Blab does not install system packages or change device permissions.
+## Install and onboard
 
 ```sh
-cargo install --path . --locked
+cargo install blab --locked
 blab setup
 ```
 
-Follow onboarding: check prerequisites, choose your hold shortcut, add a key, then start Blab. Open `blab` afterward for the everyday control center. KDE may ask you to confirm the hold shortcut the first time. The listener starts with your graphical session after it is enabled.
+Cargo installs stable. To try the experimental branch, use the branch command in the [README](../README.md). Source builds need Rust 1.89+ and a C compiler.
 
-Installation writes the release binary, desktop launcher, icon, and user service under your home directory. No root privileges are needed. To stop and disable it:
+Onboarding walks through **Desktop → Shortcut → Provider → Key/model → Paste → Go**. Groq is recommended. Additional provider/desktop adapters are experimental; exact evidence lives in [SUPPORT.md](SUPPORT.md).
 
-```sh
-systemctl --user disable --now blab.service
-```
+Setup selects and saves audio, clipboard, shortcut, and login adapters. It checks their tools and suggests an installation command if anything is missing. **c** copies that command and exits. Review it in your shell before running it. Without a clipboard helper, quit to print it for manual copying. **s** skips failed checks for that setup session; skipping does not install tools or mark failures successful.
 
-## Navigation and prerequisites
+No system package installation, shell-command injection, or device-permission changes happen automatically. Change adapters in **Settings → Desktop adapters** after switching sessions. [Platform guide](PLATFORMS.md).
 
-`blab setup` runs guided onboarding. `blab` opens the control center after onboarding; a first launch guides a new user automatically. Use ↑/↓ to choose, → or Enter to open/edit, and ← or Esc to go back. Input fields use ←/→, Home, End, Backspace, Delete, and Ctrl+U. API-key input stays hidden. Below 80×24, the app asks you to resize and preserves your place.
+A cloud key can be skipped. Trying to record without the selected provider's key shows a notification and leaves the microphone off. Add it later from the control center.
 
-Press **p** for privacy, permissions, and the source link. The control center runs separately from the listener and opens without checking the desktop or contacting Groq. Rounded cards and a static waveform use native terminal cells; the idle interface waits for input without an animation timer. **Check setup** runs diagnostics only when requested.
+## Everyday controls
 
-Missing dependencies appear before listener startup. For Fedora and Arch, setup suggests a package-manager command. The **c** action copies that command and exits; review it in your shell and press Enter yourself. If the clipboard tool is missing, quit to print the command for manual selection. No parent-shell injection, automatic installation, or device-permission changes take place. Package suggestions do not certify Arch desktop compatibility.
+Run **`blab`** to open the control center. It is independent of the listener and does not probe the desktop or call a provider just by opening.
 
-Releasing the shortcut stops capture as soon as the desktop reports the release. There is no added grace timer. Press again after the previous take finishes to start a new one. Keyboards report key state, not how hard you press.
+| Keys | Action |
+| --- | --- |
+| ↑ / ↓ | Select |
+| → / Enter | Open or edit |
+| ← / Esc | Back |
+| p | Privacy and permissions |
+| Home / End / ← / → | Move within an input |
+| Ctrl+U | Clear an input |
 
-## Clipboard and automatic paste
+Key entry stays hidden. Below 80×24, resize guidance preserves your place. Native terminal cards and a static waveform redraw on interaction; there is no idle animation loop.
 
-Blab saves text, copies it, and then requests a native Paste key through the desktop keyboard portal. There is no setup preference. KDE may show a keyboard-control permission dialog; this requests keyboard access only. Blab does not request screen capture or pointer control, install another input daemon, or change device permissions. An approved restore token is kept in an owner-only `paste-session.json` under the Blab configuration directory.
+Use the control center to start/stop login startup. Systemd sessions use a user service; other sessions use XDG autostart. Only the listener stays at login. Recording/API workers start on demand and leave after work. Release ends capture immediately, without a grace timer. Only one take processes at once.
 
-Run `blab paste-status` to check whether keyboard permission is ready, pending, or unavailable. If access was denied or revoked, restart Blab to request a new session. Clipboard delivery remains available while permission is pending or unavailable. The shortcut listener keeps handling keys while a portal permission dialog is open.
+## Copy and optional paste
 
-Paste is one attempt into the focused application. Blab cannot prove an editable field received it, never retries into another window, and does not bypass paste-blocking websites. The listener blocks pending paste on a new recording hold or screen lock. A dedicated Paste key avoids assuming that terminals use Ctrl+V; app bindings still need manual testing. A ready notification confirms clipboard delivery. Recovery and `blab copy` only copy, without typing into the terminal you are using.
+New setups default to **copy only**. This opens no keyboard-control session. Keep it simple: Ctrl+V.
 
-Dependency reports provide **s** to skip checks and continue this setup session. A skipped check stays a skipped check; recording tools and a working shortcut backend are still required. Reopen Check setup later to diagnose the system again.
+Choose **copy + paste** during onboarding or enable it in Settings to request keyboard access through the desktop portal. No screen/pointer access or extra input daemon is requested. Existing approved paste behavior is preserved during migration.
 
-## API keys
+`blab paste-status` reports disabled, pending, ready, or unavailable. If permission was denied or revoked, restart the listener to request a new session. Recording and clipboard delivery remain available when automatic paste is unavailable.
 
-Open `blab` → **API keys**. `a` adds a key with hidden input, `i` imports an env file, `d` removes the selected key after confirmation, `h` checks each key, and `r` resets saved cooldown/rejection state.
+Paste is one attempt into the focused application. A ready notification confirms clipboard delivery, not acceptance by an editable field. New holds and screen lock cancel pending paste. Unknown lock state blocks automatic paste. Recovery actions only copy; they do not type into your terminal.
 
-Accepted env names are `GROQ_API_KEY` and numbered names such as `GROQ_API_KEY_1`. An import replaces Blab's key list and leaves the source file alone. Full credentials never appear in the UI or command arguments. Health checks validate credentials and model visibility; they do not prove available transcription quota. The normal transcription path detects API errors and updates cooldown state.
+## Providers and keys
 
-For noninteractive import:
+Select Groq, Ollama, Sarvam, or OpenAI in onboarding or **Settings → Provider**. Set the model/language and local URL there too. Blab does not download models or start inference servers. Ollama needs an installed audio-capable model, rather than an ordinary chat model. [Provider details](PROVIDERS.md).
+
+Open **API keys**: **a** adds, **i** imports an env file, **d** removes after confirmation, **h** checks, **r** resets cooldown/rejection state. Accepted names include `GROQ_API_KEY`, `OLLAMA_API_KEY`, `SARVAM_API_KEY`, `OPENAI_API_KEY`, and numbered variants. Editing/importing the selected provider preserves other providers' keys. The import source is left alone.
 
 ```sh
 blab setup --import-keys /absolute/path/to/keys.env
 blab keys
 ```
 
-Blab respects each key's `Retry-After` response, handles temporary server/network failures, and skips rejected credentials. Requests are sequential, with a baseline minimum spacing of 3.1 seconds. Short recordings are subject to Groq's minimum billing interval. Audio is sent to **Groq**, so network availability and the provider's data handling policies apply. See [speech-to-text documentation](https://console.groq.com/docs/speech-to-text).
+Requests run sequentially with per-key rejection/cooldown handling. Health checks do not silently upload audio or prove remaining transcription quota. Sarvam health reports saved/unverified until a transcription is tried. API billing and provider data policies still apply.
 
-## Files and recovery
+## Saved audio and recovery
 
 | Location | Purpose |
 | --- | --- |
-| `~/.config/blab/config.toml` | Shortcut, microphone, model and limits |
-| `~/.config/blab/keys.env` | Owner-only API credentials |
-| `~/.local/state/blab/sessions/` | Audio journal, partial results, saved transcripts |
+| `~/.config/blab/config-v3.toml` | Saved adapters, shortcut, provider, microphone, limits |
+| `~/.config/blab/keys.env` | Private provider credentials |
+| `~/.local/state/blab/sessions/` | Audio, provider snapshot, results, transcripts |
 | `~/.local/state/blab/latest.txt` | Latest completed transcript |
-| `~/.local/state/blab/pool.json` | Key fingerprints and cooldown/rejection state; no full keys |
 | `~/.local/state/blab/logs/` | Rotating operational diagnostics |
-| `$XDG_RUNTIME_DIR/blab/` | Owner-only control socket and process locks |
+| `$XDG_RUNTIME_DIR/blab/` | Private socket and locks |
 
-XDG config/state overrides are supported. Private directories are mode `0700`, private files `0600`. Recordings and transcripts are **not encrypted at rest**; they are readable by your user and privileged local processes. The Wayland clipboard is intentionally shared with the desktop and may be retained by KDE's clipboard history.
+XDG directory overrides are supported. Without `XDG_RUNTIME_DIR`, Blab uses a checked owner-only runtime directory. Legacy `config.toml` is read on migration and left intact for older binaries. Private directories/files use 0700/0600. Files are unencrypted, and clipboard history is controlled by your desktop.
 
-Audio, transcripts, and completed chunk results stay saved for at least 15 days from the recording's original timestamp, including successful and failed takes. Retrying does not restart that clock. Cleanup runs on app activity; a locked, active session is never deleted. Raising retention extends this period. Previously deleted audio from older releases cannot be recovered.
+There is **no fixed recording count**. Successful and failed audio stays for **at least 15 days** from the original recording, and retries do not reset that age. Cleanup runs on activity, never through an idle timer. Active and unexpired takes are protected.
 
-There is no fixed recording count. The default 256 MiB budget is roughly two hours of 16 kHz mono 16-bit audio after overlap and metadata. The budget stops new capture rather than evicting protected takes; a take already being recorded may exceed it by journal/chunk overhead before stopping. Existing audio can still be recovered at the limit, subject to actual free disk space. Raise the limit in **Settings** if you need more room.
-
-A failure notification explains whether any audio reached disk. If audio was saved, it includes the take's folder and points to the retry screen. Run `blab retry`, choose a take, then **Retry transcription**. **Copy transcript** reuses completed text; **Open audio folder** exposes the saved WAV chunks. Retrying resumes pending chunks instead of paying to transcribe completed work again.
-
-Open the control center's **Recordings** page or:
+The default 256 MiB budget stops new capture rather than deleting protected takes. Raise it in Settings for more room. Storage/device failure and audio that never reached disk cannot be recovered.
 
 ```sh
 blab retry
-# Or resume a particular take directly:
+# Or select a saved take directly:
 blab retry ~/.local/state/blab/sessions/SESSION_ID
 blab copy
 ```
 
-Defaults: 25-second target chunks (pause search from 23 seconds, hard boundary at 28 seconds), up to 30 minutes per hold, 15-day minimum audio/session retention, a 256 MiB session budget, and up to five approximately 1 MiB log files with seven-day age cleanup. Cleanup runs at listener startup and after recordings, so Blab does not need an idle cleanup timer. The most recent transcript is kept separately for `blab copy`.
+The retry screen offers **Retry transcription**, **Copy transcript**, and **Open audio folder**. Retry reuses completed chunks and the recording's original provider configuration. A failure notification points to saved audio when any usable audio exists.
 
-## Performance and limitations
+Defaults: approximately 25-second chunks (pause search from 23s, hard cut at 28s), 30-minute duration cap, minimum 15-day retention, 256 MiB storage, and up to five approximately 1 MiB diagnostic logs with seven-day rotated-log cleanup. Logs exclude audio, transcripts, full keys, and API response bodies.
 
-The design avoids Electron, a webview, local inference, constant polling, and extra formatting API calls. Setup's refresh timer exists only while the TUI is open. Exact resident memory, CPU use, and release-to-clipboard latency depend on the build, desktop, recording length, and network; **do not treat planning estimates as benchmarks**.
-
-This release targets **Fedora KDE Wayland**. Other desktops and X11 need validated shortcut, notification, audio, and clipboard adapters. The modules are separated to make that work possible; universal Linux support is not claimed.
-
-Only one recording/transcription session runs at a time. A new hold during processing shows a busy notification. Screen lock stops active recording; the configured duration cap also bounds a missed release. Power loss may lose recent filesystem buffers. Chunk boundaries and Whisper itself can introduce transcription errors, so review important text before using it.
-
-## Development
+## Development and limits
 
 ```sh
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo build --release --locked -j 2
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 ```
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md), [SECURITY.md](../SECURITY.md), and [CHANGELOG.md](../CHANGELOG.md). No keys, recordings, logs, or transcripts belong in the repository.
+Review important text: speech models and chunk boundaries can make mistakes. Network speed, quotas, desktop permissions, and focused applications affect completion and paste. Hardware lifecycle and additional physical desktop/provider combinations need testing.
 
-## License
-
-Copyright © 2026 Blab contributors. Code and original logo artwork are licensed under **GNU GPL version 3 only**, SPDX `GPL-3.0-only`. See [LICENSE](../LICENSE). Dependencies retain their own licenses. Provided without warranty.
+[Performance and measurements](PERFORMANCE.md) · [Contributing](../CONTRIBUTING.md) · [Security](../SECURITY.md). Code and original artwork: **GPL-3.0-only**, provided without warranty. AI-assisted and vibe coded with Codex, directed and reviewed by its human author.

@@ -1,53 +1,67 @@
 # Speed is the feature
 
-Your voice should feel like another key on the keyboard. This is where Blab spends its complexity budget.
+Voice typing should feel like another key on your keyboard. Here is what we measured, and where the complexity goes.
+
+## Measured RAM
+
+Optimized **0.3.0-rc.1**, app source `d9083eb`, measured 2026-11-29. Intel i3-4005U, about 3.7 GiB RAM, Fedora 45 / KDE Plasma 6.8.3 / Wayland, Linux 7.3.4, PipeWire 1.6.12. Rust 1.100.1, optimization level 3, thin LTO. New-install copy-only behavior.
+
+| Phase | RSS | PSS |
+| --- | --- | --- |
+| Idle, 10 seconds | **5.9 MiB** | **3.9 MiB** |
+| Active trial 1, sampled peak | 24.2 MiB | 11.0 MiB |
+| Active trial 2, sampled peak | 24.4 MiB | 11.7 MiB |
+| Active trial 3, sampled peak | 24.3 MiB | 11.0 MiB |
+
+Idle: one process, one thread, **0 observed CPU ticks over 10 seconds**. Active totals include the listener plus recording/API worker and native helpers observed in its cgroup. These are samples from one machine, not universal limits. RSS counts resident shared pages in each process; PSS apportions shared pages and better estimates their combined physical share.
+
+### Method
+
+- Sample `/proc/*/smaps_rollup` and CPU counters every **100 ms** with the standalone [Rust sampler](../tools/memory.rs). It is outside the measured process set.
+- Idle uses the real KDE hotkey listener with automatic paste disabled. The owner's approved paste preference was restored afterward.
+- Three active takes feed a **33-second public JFK speech sample** through a private PipeWire virtual microphone into the actual optimized worker. Groq Turbo receives real API requests. Each take produces two chunks and a completed transcript; its first result is saved **before release** in all three trials.
+- The worker has isolated configuration/state and a private Xvfb/Xsel clipboard. No physical microphone, user clipboard, or real key injection is used. The real KDE listener is included in each active total.
+- Active sampling uses listener descendants plus the worker's transient service cgroup, including `pw-record`, `notify-send`, and `xsel` when observed. A helper shorter than 100 ms may be missed. Totals stop when the worker service finishes.
+- Shared desktop, PipeWire, Xvfb, network services, test playback, sampler, and any external model server are excluded. They are existing infrastructure or test fixtures, rather than processes launched by Blab. This is a controlled PipeWire/X11-clipboard worker measurement, not a full Wayland clipboard or automatic-paste benchmark.
+
+[Raw CSVs and summary](benchmarks/2026-11-29/) include exact KiB values, sample counts, process names, chunk counts, and the binary hash. [Public sample source](https://github.com/ggml-org/whisper.cpp/blob/master/samples/jfk.wav). API time, long/offline workloads, local model-server RAM, and a matched comparison with other apps need separate measurements.
+
+To sample your own listener:
+
+```sh
+rustc --edition 2024 -O tools/memory.rs -o /tmp/blab-memory
+/tmp/blab-memory 10 /tmp/blab-idle.csv "$(systemctl --user show blab.service --property=MainPID --value)"
+```
+
+For active totals, supply the worker PID too or its cgroup `cgroup.procs` file as the optional fourth argument. Do not report listener-only memory as active app memory.
 
 ## The short trip
 
 ```text
-hold       → native capture → bounded chunks → Groq, while you keep speaking
-release    → finish the tail → join in order → clipboard → worker exits
-between    → one listener, asleep until an event arrives
+hold     → native capture → bounded chunks → provider, while you keep speaking
+release  → finish tail → join in order → clipboard → optional paste → exit
+between  → one listener, asleep until an event arrives
 ```
 
-## Decisions we made for performance
+## Decisions for speed
 
-| Decision | Purpose | Trade-off / limit |
-| --- | --- | --- |
-| Rust core and native PipeWire recorder | Keep a browser runtime out of dictation | Runtime utilities still need to be installed |
-| One event-driven listener thread | Avoid timers and polling at idle | Something must stay alive to receive hold/release events |
-| Capture before HTTP initialization, notifications, and metadata flushing | Put the microphone ahead of setup work | End-to-end capture latency still needs a controlled benchmark |
-| A worker per recording, exiting afterward | Release active-processing memory after the job | A small process startup cost remains |
-| 25-second targets with a 20 ms energy envelope | Find quiet cuts with arithmetic, without another model | Hard cuts remain necessary during continuous speech |
-| Sequential uploads while recording | Keep useful work ahead of release without a request burst | A slow network can still build a disk backlog |
-| Bounded audio buffers and a disk queue | Keep long speeches from filling RAM | Disk writes are intentional; recovery is worth the I/O |
-| Word timestamps and local paragraph formatting | Stitch text without another LLM request | Formatting is heuristic; important text needs review |
-| Remote Groq inference | Avoid local model RAM, GPU work, and heat | Internet, provider latency, quotas, and charges apply |
-| Fixed current platform helpers | Avoid repeated OS/display-server branching in capture | Broader platform selection is future setup work |
-| Native Ratatui cards, waveform, and key hints | Keep the control center visual without an image or browser runtime | All visuals use ordinary terminal cells |
-| Event-driven TUI redraws, with a blocking idle event read | Avoid idle timers, animation loops, and image-protocol probes | Task-result polling runs only during an explicitly requested task |
-| Separate TUI process; no automatic probes on opening | Keep terminal rendering and diagnostics out of the listener's event loop | Checks and service actions run only when requested |
-| Stop capture directly on shortcut release | Avoid an intentional wait before finishing the recording | A brief accidental release ends the take too |
-| Cleanup at startup/after work | Avoid a permanent cleanup timer | Expired files can remain until the next activity |
-
-These are deliberate choices, not a claim that every instruction is optimal. Performance patches with reproducible measurements are welcome.
-
-## What we measured
-
-Measured on 2026-11-28, Fedora 45 KDE Plasma Wayland, x86_64. Release build with Rust 1.100.1, optimization level 3 and thin LTO. One local sample, with the shortcut registered and no recording active. These are observations, not universal guarantees.
-
-| Listener measurement | Result |
+| Decision | Purpose and limit |
 | --- | --- |
-| Resident memory (RSS) | 6560 KiB (6.41 MiB) |
-| Proportional memory (PSS) | 4086 KiB (3.99 MiB) |
-| Anonymous memory | 556 KiB |
-| Threads | 1 |
-| User + kernel CPU ticks during 10 seconds | 0 |
+| Rust and native tools | No browser/webview runtime; capture and clipboard helpers remain real dependencies. |
+| One event-driven listener thread | No idle polling, recorder, API worker, TUI, or model loaded by Blab. |
+| Separate worker per take | Release active memory after work; process startup still has a cost. |
+| Capture before HTTP setup and notifications | Put the mic first after key/configuration/storage checks. Startup latency still needs a controlled benchmark. |
+| Pause-aware 25s targets | Cheap 20ms energy windows, quiet search from 23s, hard cut at 28s. No VAD model. |
+| Transcribe during capture | Work ahead of release; a slow network can still create a disk backlog. |
+| Bounded buffers and disk journal | Long speeches need not fill RAM; disk writes protect recovery. |
+| Append transcript progress | Avoid rereading the entire take after every chunk; rebuild once for retry. |
+| Timestamp overlap where available | Merge boundaries locally. OpenAI/Ollama use adjacent chunks when word timing is unavailable. |
+| Saved desktop adapters | Setup chooses audio, shortcuts, clipboard, startup; recording does not repeatedly detect the distribution. |
+| Copy-only default | No keyboard-control session or permission flow unless paste is enabled. |
+| Separate event-driven Ratatui control center | Native cells and static waveform; no image decoder, browser, idle animation, or automatic network probes. |
+| Immediate release | No intentional key-release grace timer. An accidental release ends the take too. |
+| Cleanup on activity | No idle housekeeping timer; expired files may remain until the next activity. |
 
-Read from `/proc/PID/smaps_rollup` and the process CPU counters in `/proc/PID/stat`. RSS includes shared and file-backed pages; PSS apportions shared pages. The recording/API worker and native recorder exit after use and were absent during this sample.
+The code is one Rust binary with separate process roles and on-demand clients. It is not a dynamic plugin loader. Local model servers run separately and can keep their own models in RAM.
 
-Measured binary SHA-256: `991bbc5fd31786ce1ed081b5d0f9bab58b3a7755635b9c34bf7e01adae1fbeac`. Later builds can differ.
-
-Audio capture starts before HTTP-client initialization, notifications, and synchronous session-metadata flushing. Chunk boundaries use a 20 ms energy envelope near a 25-second target, searching for a pause from 23 seconds and forcing a boundary at 28 seconds. Completed chunks are transcribed while the user continues speaking.
-
-End-to-end keypress-to-audio latency, release-to-clipboard latency, and recording/upload peak memory still need a controlled benchmark. The requested PipeWire latency is 20 ms; that is not a claim of measured startup latency. The TUI runs in a separate process and uses terminal cells, without an image renderer or image-protocol probes. Its static waveform redraws on interaction, without a permanent animation loop.
+Requested PipeWire latency is 20 ms; that is not a measured keypress-to-audio time. End-to-end startup, completion, automatic paste, and adverse-network latency still need controlled benchmarks. Reproducible performance patches are welcome.
