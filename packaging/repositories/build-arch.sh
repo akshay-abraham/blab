@@ -1,11 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 set -eu
-pacman -Syu --noconfirm --needed base-devel rust jq
+pacman -Syu --noconfirm --needed base-devel rust jq git
 mkdir -p /tmp/arch-build /out
 version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' /work/Cargo.toml | head -n 1 | tr -d '-')
 # Only committed files: no target tree, credentials, or local recordings.
-git -C /work -c safe.directory=/work archive --prefix=blab/ HEAD | gzip -n > /tmp/arch-build/blab-source.tar.gz
+git -C /work -c safe.directory=/work archive --prefix=blab/ --output=/tmp/arch-build/blab-source.tar HEAD
+gzip -n /tmp/arch-build/blab-source.tar
 cp /work/packaging/repositories/license-bundle.sh /tmp/arch-build/
 source_sha=$(sha256sum /tmp/arch-build/blab-source.tar.gz | cut -d' ' -f1)
 license_sha=$(sha256sum /tmp/arch-build/license-bundle.sh | cut -d' ' -f1)
