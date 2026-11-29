@@ -280,6 +280,7 @@ fn entries(frame: &mut Frame, area: Rect, app: &App) {
     let title = match app.page {
         Page::Pool => " API keys ",
         Page::Settings => " Settings ",
+        Page::Adapters => " Desktop adapters ",
         Page::Recovery => " Saved recordings: choose a take ",
         Page::Recording => " Your saved take ",
         _ => " Results ",
@@ -291,7 +292,10 @@ fn entries(frame: &mut Frame, area: Rect, app: &App) {
         .map(|row| {
             let color = if row.starts_with("OK") {
                 Color::Green
-            } else if row.starts_with("MISSING") || row.starts_with("CHECK") {
+            } else if row.starts_with("MISSING")
+                || row.starts_with("CHECK")
+                || row.starts_with("ACTION")
+            {
                 Color::Yellow
             } else if row.starts_with("INFO") {
                 MUTED
@@ -330,6 +334,7 @@ fn footer(frame: &mut Frame, area: Rect, app: &App) {
     let help = match app.page {
         Page::Pool => "a add · i import · d remove · h health · r reset cooldowns",
         Page::Settings => "→ or Enter edit · ← or Esc back",
+        Page::Adapters => "↑ ↓ choose · Enter cycle · ← or Esc back",
         Page::Recovery => "↑ ↓ choose take · → or Enter open actions · ← or Esc back",
         Page::Recording => "↑ ↓ choose action · → or Enter run · ← or Esc back",
         Page::Report if app.install_command.is_some() => {

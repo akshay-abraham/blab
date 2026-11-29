@@ -11,6 +11,7 @@ use std::{
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub platform: Option<crate::platform::Plan>,
     pub setup_complete: bool,
     pub provider: Provider,
     pub auto_paste: bool,
@@ -28,6 +29,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            platform: None,
             setup_complete: false,
             provider: Provider::Groq,
             auto_paste: false,
@@ -45,8 +47,26 @@ impl Default for Config {
     }
 }
 impl Config {
+    pub fn plan(&self) -> crate::platform::Plan {
+        self.platform.unwrap_or_default()
+    }
+    pub fn save(&self) -> Result<()> {
+        self.validate()?;
+        crate::store::private_dir(&config_dir())?;
+        crate::store::atomic(
+            &config_dir().join("config-v3.toml"),
+            toml::to_string_pretty(self)?.as_bytes(),
+        )
+    }
     pub fn load() -> Result<Self> {
-        let path = config_dir().join("config.toml");
+        // The 0.2 listener rejects unknown fields. Keep its file intact while
+        // the new control center is open and the old listener is still running.
+        let current = config_dir().join("config-v3.toml");
+        let path = if current.exists() {
+            current
+        } else {
+            config_dir().join("config.toml")
+        };
         let mut cfg: Self = if path.exists() {
             let text = fs::read_to_string(path)?;
             let mut parsed: Self = toml::from_str(&text).context("Invalid Blab config.toml")?;
@@ -193,16 +213,55 @@ pub fn state_dir() -> PathBuf {
     xdg("XDG_STATE_HOME", ".local/state").join("blab")
 }
 pub fn runtime_dir() -> Result<PathBuf> {
-    Ok(PathBuf::from(
-        std::env::var_os("XDG_RUNTIME_DIR")
-            .context("XDG_RUNTIME_DIR is missing; run in your desktop session")?,
-    )
-    .join("blab"))
+    if let Some(root) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let root = PathBuf::from(root);
+        if !root.is_absolute() {
+            bail!("XDG_RUNTIME_DIR must be an absolute path");
+        }
+        return Ok(root.join("blab"));
+    }
+    // Non-systemd sessions may not set XDG_RUNTIME_DIR. Never trust a pre-made
+    // public /tmp path or follow a symlink when choosing a fallback IPC directory.
+    // SAFETY: geteuid has no memory or pointer preconditions.
+    let uid = unsafe { libc::geteuid() };
+    let path = PathBuf::from(format!("/tmp/blab-{uid}"));
+    private_runtime(&path, uid)?;
+    Ok(path)
+}
+fn private_runtime(path: &Path, uid: u32) -> Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    match fs::DirBuilder::new().mode(0o700).create(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error.into()),
+    }
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.is_dir() || metadata.uid() != uid || metadata.permissions().mode() & 0o077 != 0 {
+        bail!(
+            "Runtime directory must be an owner-only directory, not a symlink: {}",
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn runtime_fallback_rejects_symlinks_and_shared_directories() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let path = std::env::temp_dir().join(format!("blab-runtime-check-{}", std::process::id()));
+        // SAFETY: geteuid has no pointer or memory preconditions.
+        let uid = unsafe { libc::geteuid() };
+        private_runtime(&path, uid).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(private_runtime(&path, uid).is_err());
+        fs::remove_dir(&path).unwrap();
+        symlink("/tmp", &path).unwrap();
+        assert!(private_runtime(&path, uid).is_err());
+        fs::remove_file(path).unwrap();
+    }
     #[test]
     fn shortcut_aliases_follow_xdg_syntax() {
         assert_eq!(portal_trigger("Meta+Space").unwrap(), "LOGO+space");

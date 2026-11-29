@@ -25,6 +25,13 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Native X11 hold and release on a private display
+        run: |
+          if ! command -v Xvfb >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends xvfb xkb-data
+          fi
+          cargo test --locked x11_hold_release_autorepeat_and_lock_modifiers -- --ignored
       - name: Verify crates.io package
         run: cargo package --locked
   msrv:

@@ -141,6 +141,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
     });
     // Capture is already running before notifications, credentials, or TLS client setup.
     store::state(path, "recording", 0.0, 0)?;
+    crate::provider::RecordingProvider::save(path, cfg)?;
     desktop::notify("Blab · you're on", "Keep holding. Say the thing.", false);
     store::log("recording started");
     let (mut pool, mut failed) = match Pool::new(cfg) {
@@ -196,12 +197,13 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
     finish(path, seconds, count, true)
 }
 pub fn retry(path: &Path) -> Result<()> {
-    let cfg = Config::load()?;
+    let mut cfg = Config::load()?;
     let root = config::state_dir().join("sessions").canonicalize()?;
     let path = path.canonicalize()?;
     if path.parent() != Some(root.as_path()) {
         bail!("Choose a recording from Blab's sessions directory");
     }
+    crate::provider::RecordingProvider::restore(&path, &mut cfg)?;
     let runtime = config::runtime_dir()?;
     store::private_dir(&runtime)?;
     let _exclusive = store::Lock::acquire(&runtime.join("record.lock"))?;

@@ -182,6 +182,9 @@ fn onboarding_navigation_hidden_input_and_retry_access() {
         format!("key_file = {:?}\n", keyfile.to_str().unwrap()),
     )
     .unwrap();
+    let legacy = fs::read(&config).unwrap();
+    let legacy_path = config;
+    let config = root.0.join("config/blab/config-v3.toml");
     {
         let mut terminal = Terminal::spawn(&root.0, &["setup"], 15, 60);
         terminal.wait_for("Resizeterminal");
@@ -217,6 +220,11 @@ fn onboarding_navigation_hidden_input_and_retry_access() {
         let saved = fs::read_to_string(&config).unwrap();
         assert!(saved.contains("shortcut = \"Ctrl+Alt+Space\""));
         assert!(saved.contains("setup_complete = false"));
+        assert_eq!(
+            fs::read(&legacy_path).unwrap(),
+            legacy,
+            "The running 0.2 listener's config must stay readable"
+        );
         terminal.send(b"\x1b[D\x1b[A\x1b[C");
         terminal.send(b"a");
         terminal.wait_for("AddGroqAPIkey(hidden)");
@@ -294,7 +302,7 @@ fn provider_choice_key_skip_and_paste_consent_are_persisted() {
     terminal.send(b"s");
     terminal.wait_for("Step5of6");
     terminal.wait_for("Copyonly");
-    let config = root.0.join("config/blab/config.toml");
+    let config = root.0.join("config/blab/config-v3.toml");
     let saved = fs::read_to_string(&config).unwrap();
     assert!(saved.contains("provider = \"sarvam\""));
     assert!(saved.contains("auto_paste = false"));

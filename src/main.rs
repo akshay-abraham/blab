@@ -2,10 +2,13 @@
 mod audio;
 mod config;
 mod desktop;
+mod lock;
 mod paste;
 mod pause;
+mod platform;
 mod provider;
 mod setup;
+mod shortcuts;
 mod store;
 mod transcribe;
 mod worker;

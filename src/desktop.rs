@@ -4,10 +4,7 @@ use crate::{
     paste, store,
 };
 use anyhow::{Context, Result, bail};
-use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
-use futures_util::StreamExt;
 use std::{
-    hash::{Hash, Hasher},
     io::{Read, Write},
     os::unix::{fs::PermissionsExt, net::UnixStream},
     process::Stdio,
@@ -52,6 +49,9 @@ pub fn install() -> Result<()> {
         "[Unit]\nDescription=Blab hold-to-record dictation\nPartOf=graphical-session.target\nAfter=graphical-session.target\nStartLimitIntervalSec=120\nStartLimitBurst=3\n\n[Service]\nType=simple\nExecStart=\"{}\" daemon\nRestart=on-failure\nRestartSec=5\nTimeoutStopSec=12\nKillMode=mixed\nUMask=0077\nNoNewPrivileges=true\nRestrictSUIDSGID=true\nLockPersonality=true\n\n[Install]\nWantedBy=graphical-session.target\n",
         quoted.replace('$', "$$")
     );
+    if Config::load()?.plan().startup != crate::platform::Startup::Systemd {
+        return Ok(());
+    }
     store::atomic(&units.join("blab.service"), unit.as_bytes())?;
     if !std::process::Command::new("systemctl")
         .args(["--user", "daemon-reload"])
@@ -63,9 +63,94 @@ pub fn install() -> Result<()> {
     Ok(())
 }
 
+pub fn service(start: bool, cfg: &Config) -> Result<Vec<String>> {
+    if start {
+        install()?;
+    }
+    if cfg.plan().startup == crate::platform::Startup::Systemd {
+        let args: &[&str] = if start {
+            &["--user", "enable", "blab.service"]
+        } else {
+            &["--user", "disable", "--now", "blab.service"]
+        };
+        let output = std::process::Command::new("systemctl")
+            .args(args)
+            .output()?;
+        if !output.status.success() {
+            bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
+        }
+        if start {
+            let output = std::process::Command::new("systemctl")
+                .args(["--user", "restart", "blab.service"])
+                .output()?;
+            if !output.status.success() {
+                bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
+            }
+        }
+    } else {
+        let autostart = config::config_dir()
+            .parent()
+            .context("Config root missing")?
+            .join("autostart");
+        let entry = autostart.join("io.github.blab.Dictation.desktop");
+        let _ = control("shutdown");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(12);
+        while config::runtime_dir()?.join("control.sock").exists()
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        if start {
+            store::private_dir(&autostart)?;
+            let exe = std::env::current_exe()?;
+            let exe = exe.to_str().context("Use a UTF-8 installation path")?;
+            if exe.contains(['\n', '\r']) {
+                bail!("Invalid executable path");
+            }
+            let escaped = exe
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('%', "%%")
+                .replace('$', "\\$")
+                .replace('`', "\\`");
+            store::atomic(&entry, format!("[Desktop Entry]\nType=Application\nName=Blab\nExec=\"{escaped}\" daemon\nTerminal=false\nIcon=io.github.blab.Dictation\nX-GNOME-Autostart-enabled=true\n").as_bytes())?;
+            use std::os::unix::process::CommandExt;
+            let mut command = std::process::Command::new(exe);
+            command
+                .arg("daemon")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            // SAFETY: setsid is async-signal-safe and touches no Rust-managed state.
+            unsafe {
+                command.pre_exec(|| {
+                    if libc::setsid() < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+            let mut child = command.spawn()?;
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        } else if let Err(error) = std::fs::remove_file(entry)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error.into());
+        }
+    }
+    Ok(vec![if start {
+        format!("Listener started. Hold {} to record.", cfg.shortcut)
+    } else {
+        "Listener stopped. Login startup disabled.".into()
+    }])
+}
+
 pub fn notify(title: &str, body: &str, error: bool) {
     // Fixed strings only. Transcript content never goes into desktop notifications.
-    let _ = std::process::Command::new("notify-send")
+    let mut command = std::process::Command::new("notify-send");
+    command
         .args([
             "--app-name=Blab",
             "--icon=io.github.blab.Dictation",
@@ -82,18 +167,45 @@ pub fn notify(title: &str, body: &str, error: bool) {
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+        .stderr(Stdio::null());
+    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(async move {
+            let mut command = tokio::process::Command::from(command);
+            command.kill_on_drop(true);
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), command.status()).await;
+        });
+    } else if let Ok(mut child) = command.spawn() {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) | Err(_) => break,
+                Ok(None) => {}
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
 }
 pub fn clipboard(text: &str) -> Result<()> {
     // Pipe bytes through stdin; never interpolate speech into a shell command.
-    let mut child = std::process::Command::new("wl-copy")
-        .args(["--type", "text/plain;charset=utf-8"])
+    let cfg = Config::load()?;
+    let plan = cfg.plan();
+    let args: &[&str] = match plan.clipboard {
+        crate::platform::Clipboard::Wayland => &["--type", "text/plain;charset=utf-8"],
+        crate::platform::Clipboard::Xclip => &["-selection", "clipboard", "-in"],
+        crate::platform::Clipboard::Xsel => &["--clipboard", "--input"],
+    };
+    let mut child = std::process::Command::new(plan.clipboard_tool())
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .context("Cannot start wl-copy")?;
+        .context("Cannot start the configured clipboard tool")?;
     child
         .stdin
         .take()
@@ -152,7 +264,11 @@ fn stop(active: &mut Option<Active>) -> &'static str {
     }
 }
 pub fn daemon() -> Result<()> {
-    let cfg = Config::load()?;
+    let mut cfg = Config::load()?;
+    if cfg.platform.is_none() {
+        cfg.platform = Some(crate::platform::detect());
+        cfg.save()?;
+    }
     store::private_dir(&config::state_dir())?;
     store::cleanup(&cfg)?;
     let runtime = config::runtime_dir()?;
@@ -168,39 +284,8 @@ async fn run(cfg: Config) -> Result<()> {
     let _ = std::fs::remove_file(&path);
     let socket = UnixListener::bind(&path)?;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
-    let connection = ashpd::zbus::Connection::session().await?;
-    // An explicit ID lets KDE persist the binding across restarts.
-    ashpd::register_host_app_with_connection(
-        connection.clone(),
-        "io.github.blab.Dictation".parse()?,
-    )
-    .await
-    .context("Desktop portal could not register Blab")?;
-    let portal = GlobalShortcuts::with_connection(connection.clone()).await?;
-    let session = portal.create_session(Default::default()).await?;
-    let session_path = serde_json::to_value(&session)?
-        .as_str()
-        .context("Portal returned an invalid session path")?
-        .to_owned();
-    let mut pressed = portal.receive_activated().await?;
-    let mut released = portal.receive_deactivated().await?;
-    let mut closed = session.receive_closed().await?;
-    let trigger = crate::config::portal_trigger(&cfg.shortcut)?;
-    let mut hash = std::hash::DefaultHasher::new();
-    trigger.hash(&mut hash);
-    let shortcut_id = format!("dictate_{:x}", hash.finish());
-    let shortcuts = [
-        NewShortcut::new(&shortcut_id, "Hold to record · release to copy")
-            .preferred_trigger(trigger.as_str()),
-    ];
-    let response = portal
-        .bind_shortcuts(&session, &shortcuts, None, Default::default())
-        .await?
-        .response()?;
-    if response.shortcuts().is_empty() {
-        bail!("No shortcut granted. Run blab setup, then restart Blab");
-    }
-    let binding = response.shortcuts()[0].trigger_description();
+    let mut shortcuts = crate::shortcuts::listen(&cfg).await?;
+    let binding = &shortcuts.binding;
     store::log(&format!("listener ready; binding {binding}"));
     println!("Blab ready: hold {binding}. Release to transcribe and copy.");
     notify(
@@ -208,31 +293,16 @@ async fn run(cfg: Config) -> Result<()> {
         &format!("Hold {binding} to speak. Release to copy the transcript."),
         false,
     );
-    // Stop recording on screen lock, even if the compositor eats the release event.
-    let screensaver = ashpd::zbus::Proxy::new(
-        &connection,
-        "org.freedesktop.ScreenSaver",
-        "/ScreenSaver",
-        "org.freedesktop.ScreenSaver",
-    )
-    .await?;
-    let mut locked = screensaver.receive_signal("ActiveChanged").await?;
-    let mut screen_locked = tokio::time::timeout(
-        std::time::Duration::from_secs(1),
-        screensaver.call::<_, _, bool>("GetActive", &()),
-    )
-    .await
-    .ok()
-    .and_then(Result::ok)
-    .unwrap_or(true);
+    let mut lock = crate::lock::monitor();
+    let mut screen_lock = *lock.borrow();
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut active: Option<Active> = None;
     let mut held = false;
     let gate = Arc::new(paste::Gate::default());
-    if !screen_locked {
+    if screen_lock == crate::lock::State::Unlocked {
         gate.allow();
     }
-    let mut paste_setup = Box::pin(paste::Keyboard::connect());
+    let mut paste_setup = cfg.auto_paste.then(|| Box::pin(paste::Keyboard::connect()));
     let mut paste_pending = cfg.auto_paste;
     let mut paste_problem = if cfg.auto_paste {
         "permission-unavailable: restart Blab to request keyboard access"
@@ -244,8 +314,9 @@ async fn run(cfg: Config) -> Result<()> {
     let mut paste_task: Option<tokio::task::JoinHandle<()>> = None;
     loop {
         tokio::select! {
-            result=&mut paste_setup, if paste_pending=>{
+            result=async { match paste_setup.as_mut() { Some(setup) => setup.await, None => std::future::pending().await } }, if paste_pending=>{
                 paste_pending=false;
+                paste_setup=None;
                 match result {
                     Ok(device)=>{
                         let device=Arc::new(device);let monitor=device.clone();
@@ -257,32 +328,32 @@ async fn run(cfg: Config) -> Result<()> {
             }
             _=async {match paste_task.as_mut(){Some(task)=>{let _=task.await;},None=>std::future::pending().await}}=>{paste_task=None;}
 
-            event=pressed.next()=>{
-                let Some(event)=event else {break;};
-                if event.session_handle().as_str()!=session_path || event.shortcut_id()!=shortcut_id || held || screen_locked {continue;}
-                held=true;gate.block();
-                if start(&mut active)?=="busy" {notify("Blab · one thought at a time","Finishing your last take. Watch for the ready notification.",false);}
-            }
-            event=released.next()=>{
-                let Some(event)=event else {break;};
-                if event.session_handle().as_str()==session_path && event.shortcut_id()==shortcut_id {
-                    held=false;
-                    stop(&mut active);
-                    if !screen_locked {gate.allow();}
+            event=shortcuts.events.recv()=>{
+                match event {
+                    Some(crate::shortcuts::Event::Pressed) if !held && screen_lock != crate::lock::State::Locked => {
+                        held = true; gate.block();
+                        if start(&mut active)? == "busy" { notify("Blab · one thought at a time", "Finishing your last take. Watch for the ready notification.", false); }
+                    }
+                    Some(crate::shortcuts::Event::Released) => {
+                        held = false; stop(&mut active);
+                        if screen_lock == crate::lock::State::Unlocked { gate.allow(); }
+                    }
+                    Some(crate::shortcuts::Event::Closed) | None => { store::log("shortcut session closed"); break; }
+                    _ => {}
                 }
             }
-            event=locked.next()=>{
-                let Some(event)=event else {store::log("screen lock subscription closed");break;};
-                screen_locked=event.body().deserialize::<bool>().unwrap_or(true);
-                if screen_locked {held=false;gate.block();stop(&mut active);}
-                else if !held && !active.as_ref().is_some_and(|(_,input)|input.is_some()) {gate.allow();}
+            state=lock.changed()=>{
+                if state.is_err() { break; }
+                screen_lock = *lock.borrow_and_update();
+                if screen_lock == crate::lock::State::Locked { held=false; gate.block(); stop(&mut active); }
+                else if screen_lock == crate::lock::State::Unlocked && !held && !active.as_ref().is_some_and(|(_, input)| input.is_some()) { gate.allow(); }
+                else { gate.block(); }
             }
-            _=closed.next()=>{store::log("shortcut session closed");break;}
             _=term.recv()=>{break;}
             _=tokio::signal::ctrl_c()=>{break;}
             finished=async {match active.as_mut(){Some((child,_))=>child.wait().await,None=>std::future::pending().await}}=>{
                 if finished.is_err(){store::log("worker wait failed");}
-                active=None;if !screen_locked && !held {gate.allow();}
+                active=None;if screen_lock == crate::lock::State::Unlocked && !held {gate.allow();}
             }
             incoming=socket.accept()=>{
                 let (mut client,_)=incoming?;
@@ -300,11 +371,12 @@ async fn run(cfg: Config) -> Result<()> {
                         continue;
                     }
                     let reply=match request {
-                        "start"=>if screen_locked {"locked"} else {gate.block();start(&mut active)?},
+                        "start"=>if screen_lock == crate::lock::State::Locked {"locked"} else {gate.block();start(&mut active)?},
                         "paste-status"=>if paste_pending {"permission-pending"}else if keyboard.as_ref().is_some_and(|device|device.usable()) {"ready"}else{paste_problem.as_str()},
                         "paste"=>if paste_pending {"permission-pending"}else{"blocked"},
                         "can-paste"=>if gate.ticket().is_some() {"yes"}else{"no"},
-                        "stop"=>{let result=stop(&mut active);if !screen_locked && !held {gate.allow();}result},
+                        "shutdown"=>{let _=client.write_all(b"stopping").await;break;},
+                        "stop"=>{let result=stop(&mut active);if screen_lock == crate::lock::State::Unlocked && !held {gate.allow();}result},
                         "status"=>match &active {Some((_,Some(_)))=>"recording",Some(_)=>"processing",None=>"idle"},
                         _=>"unknown command",
                     };

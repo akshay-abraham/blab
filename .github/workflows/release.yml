@@ -64,7 +64,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" dist/* --verify-tag --generate-notes --title "Blab $RELEASE_TAG"
+        run: |
+          release_flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            release_flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$RELEASE_TAG" dist/* --verify-tag --generate-notes --title "Blab $RELEASE_TAG" "${release_flags[@]}"
   crates-io:
     name: Publish crate using OIDC
     needs: [build, github-release]

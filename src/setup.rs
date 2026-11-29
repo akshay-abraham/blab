@@ -35,6 +35,7 @@ enum Page {
     Report,
     Privacy,
     Providers,
+    Adapters,
 }
 #[derive(Clone, Copy)]
 enum Field {
@@ -124,6 +125,16 @@ impl App {
                 vec!["Copy only".into(), "Copy + paste".into()]
             }
             Page::Onboarding => vec![],
+            Page::Adapters => {
+                let plan = self.cfg.plan();
+                vec![
+                    format!("Audio          {:?}", plan.audio),
+                    format!("Clipboard      {:?}", plan.clipboard),
+                    format!("Shortcut       {:?}", plan.shortcut),
+                    format!("Login startup  {:?}", plan.startup),
+                    "Detect this session again".into(),
+                ]
+            }
             Page::Providers => Provider::ALL
                 .iter()
                 .map(|provider| {
@@ -205,6 +216,7 @@ impl App {
                     }
                 ),
                 format!("Local server        {}", self.cfg.local_url),
+                "Desktop adapters    Audio / clipboard / shortcut / startup".into(),
             ],
             Page::Recovery => self
                 .sessions
@@ -633,6 +645,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                 }
                 let tx = tx.clone();
                 let skip_checks = app.checks_skipped;
+                let cfg = app.cfg.clone();
                 app.busy = true;
                 app.status = if start {
                     "Starting listener. Your desktop may ask to approve the shortcut."
@@ -648,36 +661,10 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                             return;
                         }
                     }
-                    if start && let Err(error) = crate::desktop::install() {
-                        let _ = tx.send(Task::Report(vec![format!("Setup failed: {error:#}")]));
-                        return;
-                    }
-                    let args = if start {
-                        vec!["--user", "enable", "blab.service"]
-                    } else {
-                        vec!["--user", "disable", "--now", "blab.service"]
+                    let lines = match crate::desktop::service(start, &cfg) {
+                        Ok(lines) => lines,
+                        Err(error) => vec![format!("Service action failed: {error:#}")],
                     };
-                    let result = Command::new("systemctl").args(args).output();
-                    let mut lines = match result {
-                        Ok(r) => vec![if r.status.success() {
-                            "Service settings updated.".into()
-                        } else {
-                            String::from_utf8_lossy(&r.stderr).into_owned()
-                        }],
-                        Err(e) => vec![e.to_string()],
-                    };
-                    if start {
-                        match Command::new("systemctl")
-                            .args(["--user", "restart", "blab.service"])
-                            .output()
-                        {
-                            Ok(r) if r.status.success() => {
-                                lines.push("Listener started. Hold Meta+Space to record.".into())
-                            }
-                            Ok(r) => lines.push(String::from_utf8_lossy(&r.stderr).into_owned()),
-                            Err(e) => lines.push(e.to_string()),
-                        }
-                    }
                     let _ = tx.send(Task::Report(lines));
                 });
             }
@@ -740,7 +727,49 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                 app.cfg.provider.name()
             );
         }
+        Page::Adapters if key == KeyCode::Enter => {
+            use crate::platform::{Capture, Clipboard, Shortcut, Startup};
+            let mut plan = app.cfg.plan();
+            match app.selected {
+                0 => {
+                    plan.audio = match plan.audio {
+                        Capture::PipeWire => Capture::PulseAudio,
+                        Capture::PulseAudio => Capture::Alsa,
+                        Capture::Alsa => Capture::PipeWire,
+                    }
+                }
+                1 => {
+                    plan.clipboard = match plan.clipboard {
+                        Clipboard::Wayland => Clipboard::Xclip,
+                        Clipboard::Xclip => Clipboard::Xsel,
+                        Clipboard::Xsel => Clipboard::Wayland,
+                    }
+                }
+                2 => {
+                    plan.shortcut = match plan.shortcut {
+                        Shortcut::Portal => Shortcut::X11,
+                        Shortcut::X11 => Shortcut::External,
+                        Shortcut::External => Shortcut::Portal,
+                    }
+                }
+                3 => {
+                    plan.startup = if plan.startup == Startup::Systemd {
+                        Startup::Autostart
+                    } else {
+                        Startup::Systemd
+                    }
+                }
+                _ => plan = crate::platform::detect(),
+            }
+            app.cfg.platform = Some(plan);
+            save(&app.cfg)?;
+            app.status = "Adapter saved. Restart Blab to apply. Enter cycles a choice.".into();
+        }
         Page::Settings if key == KeyCode::Enter => {
+            if app.selected == 11 {
+                app.go(Page::Adapters);
+                return Ok(());
+            }
             if app.selected == 7 {
                 app.go(Page::Providers);
                 app.selected = Provider::ALL
@@ -764,7 +793,7 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
                 ),
                 1 => (
                     Field::Microphone,
-                    "PipeWire target node name (empty = default microphone)",
+                    "Capture device / source (empty = system default)",
                     c.microphone.clone().unwrap_or_default(),
                 ),
                 2 => (
@@ -875,9 +904,9 @@ fn recording_age(created: u64) -> String {
     }
 }
 fn has_issues(lines: &[String]) -> bool {
-    lines
-        .iter()
-        .any(|line| line.starts_with("MISSING") || line.starts_with("CHECK"))
+    lines.iter().any(|line| {
+        line.starts_with("MISSING") || line.starts_with("CHECK") || line.starts_with("ACTION")
+    })
 }
 /// Setup only: package hints never run a shell or install anything.
 fn suggested_install(lines: &[String]) -> Option<String> {
@@ -885,54 +914,25 @@ fn suggested_install(lines: &[String]) -> Option<String> {
     install_for(&release, lines)
 }
 fn install_for(release: &str, lines: &[String]) -> Option<String> {
-    let ids: Vec<_> = release
-        .lines()
-        .filter_map(|l| l.split_once('='))
-        .filter(|(k, _)| *k == "ID" || *k == "ID_LIKE")
-        .flat_map(|(_, v)| v.trim_matches('"').split_whitespace())
-        .collect();
-    let missing = |tool: &str| {
+    let tools: Vec<_> = [
+        "pw-record",
+        "parec",
+        "arecord",
+        "wl-copy",
+        "xclip",
+        "xsel",
+        "notify-send",
+        "wpctl",
+        "KDE portal backend",
+    ]
+    .into_iter()
+    .filter(|tool| {
         lines
             .iter()
-            .any(|l| l.starts_with("MISSING") && l.contains(tool))
-    };
-    let fedora = ids.contains(&"fedora");
-    let arch = ids.contains(&"arch");
-    if !fedora && !arch {
-        return None;
-    }
-    let mut packages = Vec::new();
-    if missing("pw-record") {
-        packages.push(if fedora {
-            "pipewire-utils"
-        } else {
-            "pipewire-audio"
-        });
-    }
-    if missing("wl-copy") {
-        packages.push("wl-clipboard");
-    }
-    if missing("notify-send") {
-        packages.push("libnotify");
-    }
-    if missing("wpctl") {
-        packages.push("wireplumber");
-    }
-    if missing("KDE portal backend") {
-        packages.push("xdg-desktop-portal-kde");
-    }
-    if packages.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "{} {}",
-        if fedora {
-            "sudo dnf install"
-        } else {
-            "sudo pacman -S --needed"
-        },
-        packages.join(" ")
-    ))
+            .any(|line| line.starts_with("MISSING") && line.contains(tool))
+    })
+    .collect();
+    crate::platform::install_hint(release, &tools)
 }
 fn check_shortcuts_portal() -> std::result::Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -998,47 +998,53 @@ fn portal_lines(
     }
 }
 fn doctor_lines() -> Vec<String> {
+    let cfg = match Config::load() {
+        Ok(cfg) => cfg,
+        Err(error) => return vec![format!("CHECK  Configuration: {error:#}")],
+    };
+    let plan = cfg.platform.unwrap_or_else(crate::platform::detect);
     let mut lines = vec![];
-    for tool in ["pw-record", "wl-copy", "notify-send", "wpctl"] {
-        let found = std::env::var_os("PATH")
-            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(tool).is_file()));
-        lines.push(format!("{}  {tool}", if found { "OK" } else { "MISSING" }));
+    for tool in [plan.audio_tool(), plan.clipboard_tool(), "notify-send"] {
+        lines.push(format!(
+            "{}  {tool}",
+            if crate::platform::available(tool) {
+                "OK"
+            } else {
+                "MISSING"
+            }
+        ));
     }
-    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
-    lines.push(format!(
-        "{}  Wayland session",
-        if wayland { "OK" } else { "MISSING" }
-    ));
-    let mic = Command::new("wpctl")
-        .args(["get-volume", "@DEFAULT_AUDIO_SOURCE@"])
-        .output();
-    lines.push(match mic {
-        Ok(r) if r.status.success() => format!(
-            "OK  microphone · {}",
-            String::from_utf8_lossy(&r.stdout).trim()
-        ),
-        _ => "CHECK  microphone not available".into(),
-    });
-    let kde = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
-        desktop
-            .split(':')
-            .any(|name| name.eq_ignore_ascii_case("KDE"))
-    });
-    lines.extend(portal_lines(
-        check_shortcuts_portal(),
-        kde_backend_installed(),
-        kde,
-    ));
-    lines.push(match crate::desktop::control("paste-status").as_deref() {
-        Ok("ready") => "OK  Automatic paste: desktop keyboard permission granted".into(),
-        Ok("permission-pending") => {
-            "INFO  Automatic paste is waiting for desktop keyboard permission".into()
+    match plan.shortcut {
+        crate::platform::Shortcut::Portal => {
+            lines.extend(portal_lines(check_shortcuts_portal(), kde_backend_installed(), std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.split(':').any(|name| name.eq_ignore_ascii_case("KDE")))));
         }
-        Ok(reply) if reply.starts_with("permission-unavailable") => {
-            format!("INFO  Automatic paste: {reply}. Clipboard delivery remains available")
+        crate::platform::Shortcut::X11 => lines.push(if std::env::var_os("DISPLAY").is_some() { "OK  X11 shortcut adapter" } else { "CHECK  X11 display unavailable; rerun setup in your desktop session" }.into()),
+        crate::platform::Shortcut::External => lines.push("ACTION  Bind press to blab start, release to blab stop. See docs/PLATFORMS.md; s continues after you add the bindings.".into()),
+    }
+    if plan.audio == crate::platform::Capture::PipeWire
+        && crate::platform::available("wpctl")
+        && let Ok(result) = Command::new("wpctl")
+            .args(["get-volume", "@DEFAULT_AUDIO_SOURCE@"])
+            .output()
+    {
+        lines.push(if result.status.success() {
+            format!(
+                "OK  microphone · {}",
+                String::from_utf8_lossy(&result.stdout).trim()
+            )
+        } else {
+            "CHECK  default microphone unavailable; select a capture target in Settings".into()
+        });
+    }
+    lines.push(format!("INFO  Startup: {:?}", plan.startup));
+    lines.push(
+        if cfg.auto_paste {
+            "INFO  Automatic paste enabled; desktop keyboard permission may be requested"
+        } else {
+            "INFO  Copy only; no keyboard-control session"
         }
-        _ => "INFO  Automatic paste permission is checked when the listener starts".into(),
-    });
+        .into(),
+    );
     if let Some(command) = suggested_install(&lines) {
         lines.push("Suggested install command: review for your distribution and version.".into());
         lines.push(command);
@@ -1047,12 +1053,9 @@ fn doctor_lines() -> Vec<String> {
 }
 
 fn save(cfg: &Config) -> Result<()> {
-    store::private_dir(&config::config_dir())?;
-    store::atomic(
-        &config::config_dir().join("config.toml"),
-        toml::to_string_pretty(cfg)?.as_bytes(),
-    )
+    cfg.save()
 }
+
 pub fn import_keys(path: &Path, cfg: &Config) -> Result<usize> {
     if fs::metadata(path)?.len() > 1024 * 1024 {
         bail!("Key import file exceeds 1 MiB; choose a small env file");
@@ -1127,7 +1130,11 @@ fn write_keys(cfg: &Config, values: &[String]) -> Result<()> {
     Ok(())
 }
 pub fn run(args: &[String], onboarding: bool) -> Result<()> {
-    let cfg = Config::load()?;
+    let mut cfg = Config::load()?;
+    if cfg.platform.is_none() || onboarding || !cfg.setup_complete {
+        cfg.platform = Some(crate::platform::detect());
+        cfg.save()?;
+    }
     store::private_dir(&config::state_dir())?;
     store::private_dir(&config::config_dir())?;
     if args.first().is_some_and(|s| s == "--install") {

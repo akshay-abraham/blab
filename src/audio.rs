@@ -147,28 +147,56 @@ fn emit(
 }
 
 pub fn recording_command(cfg: &Config) -> std::process::Command {
-    let mut cmd = std::process::Command::new("pw-record");
+    let mut cmd = std::process::Command::new(cfg.plan().audio_tool());
     // pw-cat monitors stdin for hangup. /dev/null would terminate capture immediately.
     cmd.stdin(std::process::Stdio::piped());
-    cmd.args([
-        "--raw",
-        "--rate",
-        "16000",
-        "--channels",
-        "1",
-        "--format",
-        "s16",
-        "--latency",
-        "20ms",
-        "--media-role",
-        "Communication",
-        "--sample-count",
-    ])
-    .arg((u64::from(cfg.max_record_seconds) * RATE as u64).to_string());
-    if let Some(target) = &cfg.microphone {
-        cmd.arg("--target").arg(target);
+    match cfg.plan().audio {
+        crate::platform::Capture::PipeWire => {
+            cmd.args([
+                "--raw",
+                "--rate",
+                "16000",
+                "--channels",
+                "1",
+                "--format",
+                "s16",
+                "--latency",
+                "20ms",
+                "--media-role",
+                "Communication",
+                "--sample-count",
+            ])
+            .arg((u64::from(cfg.max_record_seconds) * RATE as u64).to_string());
+            if let Some(target) = &cfg.microphone {
+                cmd.arg("--target").arg(target);
+            }
+            cmd.arg("-");
+        }
+        crate::platform::Capture::PulseAudio => {
+            cmd.args([
+                "--raw",
+                "--rate=16000",
+                "--channels=1",
+                "--format=s16le",
+                "--latency-msec=20",
+            ]);
+            if let Some(target) = &cfg.microphone {
+                cmd.arg("--device").arg(target);
+            }
+        }
+        crate::platform::Capture::Alsa => {
+            cmd.args([
+                "--quiet",
+                "--file-type=raw",
+                "--format=S16_LE",
+                "--rate=16000",
+                "--channels=1",
+            ]);
+            if let Some(target) = &cfg.microphone {
+                cmd.arg("--device").arg(target);
+            }
+        }
     }
-    cmd.arg("-");
     let parent = std::process::id() as i32;
     // SAFETY: only async-signal-safe libc calls are made between fork and exec.
     unsafe {

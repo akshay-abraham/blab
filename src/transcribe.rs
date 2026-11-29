@@ -323,7 +323,14 @@ impl Pool {
             Provider::OpenAi => {
                 form = form.text("response_format", "json");
                 if !cfg.language.is_empty() {
-                    form = form.text("languages[]", cfg.language.clone());
+                    form = form.text(
+                        if cfg.model.starts_with("gpt-transcribe") {
+                            "languages[]"
+                        } else {
+                            "language"
+                        },
+                        cfg.language.clone(),
+                    );
                 }
             }
             Provider::Groq | Provider::Ollama => {
