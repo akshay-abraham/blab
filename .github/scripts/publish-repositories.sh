@@ -82,6 +82,7 @@ docker run --rm -v "$PWD/site:/site" -v "$private/signing-key.asc:/signing-key.a
         repo-add --new --sign --key "$SIGNING_KEY" "blab-$PACKAGE_CHANNEL.db.tar.gz" ./*.pkg.tar.zst
         for kind in db files; do
             base="blab-$PACKAGE_CHANNEL.$kind"
+            gpg --batch --yes --local-user "$SIGNING_KEY" --detach-sign --output "$base.tar.gz.sig" "$base.tar.gz"
             rm -f "$base" "$base.sig"
             cp "$base.tar.gz" "$base"
             cp "$base.tar.gz.sig" "$base.sig"

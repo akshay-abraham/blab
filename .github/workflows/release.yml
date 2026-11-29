@@ -47,10 +47,14 @@ jobs:
           version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "blab") | .version')"
           test "$RELEASE_TAG" = "v$version"
       - run: cargo build --release --locked
+      - name: Fetch locked sources for complete dependency notices
+        run: cargo fetch --locked
       - name: Package binary, license, docs, and checksums
         run: |
           mkdir -p dist/blab-linux-x86_64
           cp target/release/blab LICENSE README.md dist/blab-linux-x86_64/
+          sh packaging/repositories/license-bundle.sh "$PWD/dist/blab-linux-x86_64/dependency-licenses"
+          printf 'Corresponding source: https://github.com/%s/archive/%s.tar.gz\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > dist/blab-linux-x86_64/SOURCE.txt
           tar -C dist -czf dist/blab-linux-x86_64.tar.gz blab-linux-x86_64
           cd dist
           sha256sum blab-linux-x86_64.tar.gz > SHA256SUMS
@@ -74,6 +78,15 @@ jobs:
         with:
           name: linux-x86_64
           path: dist
+      - name: Sign the binary archive checksums
+        env:
+          PACKAGES_GPG_PRIVATE_KEY: ${{ secrets.PACKAGES_GPG_PRIVATE_KEY }}
+        run: |
+          export GNUPGHOME=$(mktemp -d)
+          chmod 700 "$GNUPGHOME"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\n' "$PACKAGES_GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --yes --local-user C8901CFC14D204147D07A098EF2686E2F0E59D2D --armor --detach-sign --output dist/SHA256SUMS.asc dist/SHA256SUMS
       - name: Create release with verified artifacts
         env:
           GH_TOKEN: ${{ github.token }}
