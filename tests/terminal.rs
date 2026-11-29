@@ -15,6 +15,7 @@ struct Terminal {
     master: File,
     child: Child,
     output: Vec<u8>,
+    parser: vt100::Parser,
 }
 impl Terminal {
     fn spawn(root: &Path, args: &[&str], rows: u16, columns: u16) -> Self {
@@ -70,6 +71,7 @@ impl Terminal {
             master,
             child: command.spawn().unwrap(),
             output: Vec::new(),
+            parser: vt100::Parser::new(rows, columns, 0),
         }
     }
     fn read_for(&mut self, duration: Duration) {
@@ -85,29 +87,18 @@ impl Terminal {
                 let mut bytes = [0; 65536];
                 match self.master.read(&mut bytes) {
                     Ok(0) | Err(_) => return,
-                    Ok(n) => self.output.extend_from_slice(&bytes[..n]),
+                    Ok(n) => {
+                        self.output.extend_from_slice(&bytes[..n]);
+                        self.parser.process(&bytes[..n]);
+                    }
                 }
             }
         }
     }
     fn screen(&self) -> String {
-        let mut clean = Vec::new();
-        let (mut escape, mut csi) = (false, false);
-        for &byte in &self.output {
-            if csi {
-                if (0x40..=0x7e).contains(&byte) {
-                    csi = false;
-                }
-            } else if escape {
-                escape = false;
-                csi = byte == b'[';
-            } else if byte == 0x1b {
-                escape = true;
-            } else {
-                clean.push(byte);
-            }
-        }
-        String::from_utf8_lossy(&clean)
+        self.parser
+            .screen()
+            .contents()
             .chars()
             .filter(|c| !c.is_whitespace())
             .collect()
@@ -115,7 +106,11 @@ impl Terminal {
     fn wait_for(&mut self, text: &str) {
         let deadline = Instant::now() + Duration::from_secs(10);
         while !self.screen().contains(text) {
-            assert!(Instant::now() < deadline, "TUI did not display {text:?}");
+            assert!(
+                Instant::now() < deadline,
+                "TUI did not display {text:?}: {}",
+                self.screen()
+            );
             assert!(
                 self.child.try_wait().unwrap().is_none(),
                 "TUI exited unexpectedly: {}",
@@ -128,7 +123,8 @@ impl Terminal {
         self.master.write_all(bytes).unwrap();
         self.read_for(Duration::from_millis(100));
     }
-    fn resize(&self, rows: u16, columns: u16) {
+    fn resize(&mut self, rows: u16, columns: u16) {
+        self.parser.set_size(rows, columns);
         let size = libc::winsize {
             ws_row: rows,
             ws_col: columns,
@@ -186,16 +182,19 @@ fn onboarding_navigation_hidden_input_and_retry_access() {
         format!("key_file = {:?}\n", keyfile.to_str().unwrap()),
     )
     .unwrap();
+    let legacy = fs::read(&config).unwrap();
+    let legacy_path = config;
+    let config = root.0.join("config/blab/config-v3.toml");
     {
         let mut terminal = Terminal::spawn(&root.0, &["setup"], 15, 60);
         terminal.wait_for("Resizeterminal");
         terminal.resize(30, 110);
-        terminal.wait_for("Step1of4");
+        terminal.wait_for("Step1of6");
         terminal.send(b"\x1b[C");
         terminal.wait_for("CHECKGlobalShortcutsportal");
         terminal.wait_for("sskipchecks");
         terminal.send(b"s");
-        terminal.wait_for("Step2of4");
+        terminal.wait_for("Step2of6");
         terminal.send(b"\x1b[D");
         terminal.send(b"\x1b[D");
         terminal.wait_for("Controlcenter");
@@ -221,6 +220,11 @@ fn onboarding_navigation_hidden_input_and_retry_access() {
         let saved = fs::read_to_string(&config).unwrap();
         assert!(saved.contains("shortcut = \"Ctrl+Alt+Space\""));
         assert!(saved.contains("setup_complete = false"));
+        assert_eq!(
+            fs::read(&legacy_path).unwrap(),
+            legacy,
+            "The running 0.2 listener's config must stay readable"
+        );
         terminal.send(b"\x1b[D\x1b[A\x1b[C");
         terminal.send(b"a");
         terminal.wait_for("AddGroqAPIkey(hidden)");
@@ -240,7 +244,7 @@ fn onboarding_navigation_hidden_input_and_retry_access() {
     {
         let mut terminal = Terminal::spawn(&root.0, &[], 30, 110);
         terminal.wait_for("Controlcenter");
-        assert!(!terminal.screen().contains("Step1of4"));
+        assert!(!terminal.screen().contains("Step1of6"));
         // Opening the control center must work without a desktop bus or listener.
         assert!(!terminal.screen().contains("GlobalShortcutsportal"));
         terminal.send(b"p");
@@ -276,4 +280,74 @@ fn onboarding_navigation_hidden_input_and_retry_access() {
         terminal.send(b"q");
         terminal.finish();
     }
+}
+
+#[test]
+fn provider_choice_key_skip_and_paste_consent_are_persisted() {
+    let root =
+        Scratch(std::env::temp_dir().join(format!("blab-onboarding-{}", std::process::id())));
+    fs::create_dir_all(root.0.join("config/blab")).unwrap();
+    let mut terminal = Terminal::spawn(&root.0, &["setup"], 24, 80);
+    terminal.wait_for("Step1of6");
+    terminal.send(b"s\r");
+    terminal.wait_for("ChooseyourHOLDshortcut");
+    terminal.send(b"\r");
+    terminal.wait_for("Step3of6");
+    terminal.send(b"\r");
+    terminal.wait_for("Ollama");
+    terminal.wait_for("Sarvam");
+    terminal.wait_for("OpenAI");
+    terminal.send(b"\x1b[B\x1b[B\r");
+    terminal.wait_for("Step4of6");
+    terminal.send(b"s");
+    terminal.wait_for("Step5of6");
+    terminal.wait_for("Copyonly");
+    let config = root.0.join("config/blab/config-v3.toml");
+    let saved = fs::read_to_string(&config).unwrap();
+    assert!(saved.contains("provider = \"sarvam\""));
+    assert!(saved.contains("auto_paste = false"));
+    terminal.send(b"\x1b[B\r");
+    terminal.wait_for("Step6of6");
+    assert!(
+        fs::read_to_string(config)
+            .unwrap()
+            .contains("auto_paste = true")
+    );
+    terminal.send(b"\x03");
+    terminal.finish();
+}
+
+#[test]
+fn skipped_cloud_key_leaves_the_microphone_pipeline_off() {
+    let root = Scratch(std::env::temp_dir().join(format!("blab-no-key-{}", std::process::id())));
+    fs::create_dir_all(root.0.join("config/blab")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_blab"));
+    command
+        .arg("worker")
+        .env("HOME", root.0.join("home"))
+        .env("XDG_CONFIG_HOME", root.0.join("config"))
+        .env("XDG_STATE_HOME", root.0.join("state"))
+        .env("XDG_RUNTIME_DIR", root.0.join("runtime"))
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}", root.0.join("no-bus").display()),
+        );
+    for (key, _) in std::env::vars_os() {
+        if [
+            "GROQ_API_KEY",
+            "OPENAI_API_KEY",
+            "SARVAM_API_KEY",
+            "OLLAMA_API_KEY",
+        ]
+        .iter()
+        .any(|prefix| key.to_string_lossy().starts_with(prefix))
+        {
+            command.env_remove(key);
+        }
+    }
+    let output = command.output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("No API key configured"));
+    assert!(!root.0.join("state/blab/sessions").exists());
+    assert!(!root.0.join("runtime/blab/record.lock").exists());
 }

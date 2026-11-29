@@ -1,0 +1,54 @@
+name: Linux builds
+on:
+  pull_request:
+    paths: ['src/**', 'tests/**', 'Cargo.toml', 'Cargo.lock', 'build.rs', '.github/workflows/linux.yml']
+  push:
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'Cargo.toml', 'Cargo.lock', 'build.rs', '.github/workflows/linux.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  distributions:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian / glibc
+            image: rust:1-bookworm
+            install: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config xvfb xkb-data
+          - name: Alpine / musl
+            image: rust:1-alpine
+            install: apk add --no-cache build-base pkgconf xvfb xkeyboard-config
+          - name: Fedora
+            image: fedora:45
+            install: dnf install -y rust cargo gcc pkgconf-pkg-config xorg-x11-server-Xvfb
+          - name: Arch
+            image: archlinux:base
+            install: pacman -Syu --noconfirm --needed rust gcc pkgconf xorg-server-xvfb
+          - name: openSUSE
+            image: opensuse/tumbleweed
+            install: zypper --non-interactive refresh && zypper --non-interactive install rust cargo gcc pkg-config xorg-x11-server-Xvfb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compile and test in distribution userspace
+        env:
+          BLAB_TEST_IMAGE: ${{ matrix.image }}
+          BLAB_INSTALL_TOOLS: ${{ matrix.install }}
+        run: |
+          docker run --rm --volume "$PWD:/work" --workdir /work \
+            --env BLAB_INSTALL_TOOLS --env CARGO_BUILD_JOBS=2 \
+            "$BLAB_TEST_IMAGE" sh -ec '
+              sh -ec "$BLAB_INSTALL_TOOLS"
+              rustc --version
+              cargo test --locked
+              cargo test --locked x11_hold_release_autorepeat_and_lock_modifiers -- --ignored
+            '

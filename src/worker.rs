@@ -2,9 +2,8 @@
 use crate::{
     audio,
     config::{self, Config},
-    desktop,
-    groq::{self, Pool},
-    store,
+    desktop, store,
+    transcribe::{self, Pool},
 };
 use anyhow::{Context, Result, bail};
 use std::{
@@ -39,6 +38,14 @@ fn interrupt(child: &Arc<Mutex<Recorder>>) {
 }
 pub fn record() -> Result<()> {
     let cfg = Config::load()?;
+    if cfg.provider.needs_key() && cfg.keys().is_err() {
+        desktop::notify(
+            "Blab · bring a key to the yap party",
+            "No API key configured. Open blab, choose your provider, then add a key. Your microphone stayed off.",
+            true,
+        );
+        bail!("No API key configured");
+    }
     let runtime = config::runtime_dir()?;
     store::private_dir(&runtime)?;
     let _exclusive = store::Lock::acquire(&runtime.join("record.lock"))?;
@@ -134,6 +141,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
     });
     // Capture is already running before notifications, credentials, or TLS client setup.
     store::state(path, "recording", 0.0, 0)?;
+    crate::provider::RecordingProvider::save(path, cfg)?;
     desktop::notify("Blab · you're on", "Keep holding. Say the thing.", false);
     store::log("recording started");
     let (mut pool, mut failed) = match Pool::new(cfg) {
@@ -143,6 +151,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
             (None, Some(error))
         }
     };
+    let mut journal = transcribe::Journal::new(path)?;
     for chunk in rx {
         // Keep recording to disk after an API failure; retry can resume the journal later.
         if failed.is_some() {
@@ -152,7 +161,7 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
             .as_mut()
             .expect("API client exists when no error is recorded")
             .transcribe(path, &chunk, cfg)
-            .and_then(|p| groq::save_result(path, &chunk, &p))
+            .and_then(|pieces| journal.save(path, &chunk, &pieces))
         {
             Ok(()) => {}
             Err(error) => {
@@ -186,15 +195,16 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
         return Ok(());
     }
     store::state(path, "processing", seconds, count)?;
-    finish(path, seconds, count, true)
+    finish(path, seconds, count, true, &journal.into_text())
 }
 pub fn retry(path: &Path) -> Result<()> {
-    let cfg = Config::load()?;
+    let mut cfg = Config::load()?;
     let root = config::state_dir().join("sessions").canonicalize()?;
     let path = path.canonicalize()?;
     if path.parent() != Some(root.as_path()) {
         bail!("Choose a recording from Blab's sessions directory");
     }
+    crate::provider::RecordingProvider::restore(&path, &mut cfg)?;
     let runtime = config::runtime_dir()?;
     store::private_dir(&runtime)?;
     let _exclusive = store::Lock::acquire(&runtime.join("record.lock"))?;
@@ -203,28 +213,25 @@ pub fn retry(path: &Path) -> Result<()> {
         let mut pool = Pool::new(&cfg)?;
         audio::recover_live(&path, &cfg)?;
         let chunks = store::chunks(&path)?;
+        let mut journal = transcribe::Journal::new(&path)?;
         for chunk in &chunks {
-            if !path
-                .join(format!("result-{:04}.json", chunk.index))
-                .exists()
-            {
+            if !journal.restore(&path, chunk)? {
                 let pieces = pool.transcribe(&path, chunk, &cfg)?;
-                groq::save_result(&path, chunk, &pieces)?;
+                journal.save(&path, chunk, &pieces)?;
             }
         }
         let seconds = chunks
             .last()
             .map(|c| c.start_seconds + c.duration_seconds)
             .unwrap_or(0.0);
-        finish(&path, seconds, chunks.len(), false)
+        finish(&path, seconds, chunks.len(), false, &journal.into_text())
     })();
     if result.is_err() {
         failed_recording(&path);
     }
     result
 }
-fn finish(path: &Path, seconds: f64, count: usize, paste: bool) -> Result<()> {
-    let text = groq::render(&groq::read_pieces(path)?);
+fn finish(path: &Path, seconds: f64, count: usize, paste: bool, text: &str) -> Result<()> {
     if text.trim().is_empty() {
         store::state(path, "silent", seconds, count)?;
         desktop::notify("Blab · nothing to paste", "The clipboard was kept.", false);
@@ -232,8 +239,8 @@ fn finish(path: &Path, seconds: f64, count: usize, paste: bool) -> Result<()> {
     }
     store::atomic(&path.join("transcript.txt"), text.as_bytes())?;
     store::atomic(&config::state_dir().join("latest.txt"), text.as_bytes())?;
-    desktop::clipboard(&text)?;
-    if paste {
+    desktop::clipboard(text)?;
+    if paste && Config::load()?.auto_paste {
         desktop::try_paste();
     }
     store::state(path, "complete", seconds, count)?;

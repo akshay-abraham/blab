@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0: 2026-11-29
+
+- Upgrade Ratatui/Crossterm and resolve RustSec cache unsoundness and unmaintained-dependency warnings; select only the UI backend and layout-cache features needed here.
+
+- Keep Groq as the recommended default; add Ollama, Sarvam, and OpenAI adapters behind provider selection.
+- Select a provider during onboarding, skip a cloud key when needed, and keep provider credentials and cooldown state separate.
+- Make automatic paste a choice: new setups default to copy only; existing approved paste settings are preserved.
+- Use current OpenAI transcription requests and Sarvam word timestamps; providers without word timing use non-overlapping chunks.
+- Save audio, clipboard, shortcut, and login adapters during setup, including native X11 hold events and non-systemd startup.
+- Test builds and X11 events in Debian, Alpine/musl, Fedora, Arch, and openSUSE containers.
+- Append transcript progress instead of rereading the whole take after each chunk; bound recovery and transcript sizes.
+- Share the shortcut connection with lock monitoring, keep notification waits out of the listener, and add a standalone Rust RSS/PSS sampler.
+- Measure the optimized candidate: 5.9 MiB idle RSS and 24.4 MiB highest sampled active RSS across three live Groq public-audio trials; publish raw samples and method.
+- Shorten the README, update the website performance card, and prepare offline experimental COPR RPM builds.
+- Release authorized by the maintainer after automated validation; additional physical desktop/provider combinations remain experimental.
+
 ## 0.2.0: 2026-11-28
 
 - Replace the optional ydotool path with a keyboard-only desktop portal session and clipboard-first native Paste key delivery.

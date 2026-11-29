@@ -1,55 +1,37 @@
-# What is finished, and what still needs work?
+# Where Blab stands
 
-> This audit describes Blab 0.2.0, approved after maintainer acceptance of the local 0.2.0-rc.2 build on Fedora KDE Wayland. It includes native keyboard-portal paste, skippable dependency checks, immediate release, and the refreshed control center. Approval does not certify every application or failure scenario. See [the release checklist](RELEASE-CHECKLIST.md).
+**0.3.0 release preparation.** The maintainer authorized automated testing and publication on 2026-11-29. Additional platform/provider combinations retain their experimental status. [Validation checklist](RELEASE-CHECKLIST.md).
 
-Scope: the current **Fedora KDE Plasma / Wayland / Groq** release. Checked items have code or evidence described below. Hardware, language, and failure scenarios still need their own validation.
+## Implemented
 
-## Shipped
+- [x] 100% Rust application, native terminal control center, GPLv3 source and original artwork.
+- [x] Hold/release dictation, immediate release, native capture, pause-aware chunks around 25 seconds, and transcription while speaking.
+- [x] Groq by default; onboarding/settings adapters for Ollama, Sarvam, and OpenAI.
+- [x] Provider-specific private credentials, health checks, cooldowns, and fallback. Retry keeps the recording's original provider.
+- [x] Skip cloud-key entry; recording without a key notifies and leaves the microphone off.
+- [x] Copy-only default for new setups; optional keyboard-portal paste. Existing approved preferences migrate intact.
+- [x] Saved audio/clipboard/shortcut/startup adapters, native X11/XKB shortcuts, and compositor start/stop commands.
+- [x] PipeWire/PulseAudio/ALSA commands, Wayland/X11 clipboard helpers, systemd/XDG login startup.
+- [x] Incremental recovery journal, saved transcript, at least 15 days of audio retention, and a retry screen.
+- [x] Private files, bounded buffers and text, storage-pressure protection, rotating diagnostic logs.
+- [x] Independent, event-driven TUI; hidden key input, arrows, resize handling, and permission explanations.
+- [x] Dependency hints for Fedora, Arch, Debian/Ubuntu, openSUSE, Alpine; copy-and-exit without automatic installation.
+- [x] Rust/PTY checks in five distribution userspaces and native shortcut tests on private Xvfb displays.
+- [x] Cargo publication and checksummed GitHub release automation; separate prerelease handling.
 
-- [x] Rust application and Rust automated tests; no Python source files on `main`.
-- [x] Hold shortcut, login listener, immediate stop on release, and native PipeWire capture.
-- [x] Pause-aware chunks near 25 seconds; transcription continues while speaking.
-- [x] Groq keys: hidden add/import/remove, health reports, random request selection, individual cooldowns, and failover.
-- [x] Saved transcripts, clipboard delivery, and ready/failure notifications.
-- [x] At least 15 days of audio retention, with protection from early storage-pressure eviction.
-- [x] `blab retry`: select a take, retry unfinished work, copy text, or open its audio folder.
-- [x] Guided onboarding, everyday control center, arrow navigation, hidden inputs, and terminal resize handling.
-- [x] Separate event-driven TUI with native cards, a static waveform, and a privacy/permissions page. Opening it does not probe the desktop or listener.
-- [x] Keyboard-only desktop portal session for best-effort paste; native permission restored on the current system and `blab paste-status` reports `ready`.
-- [x] Fedora/Arch missing-tool suggestions, with copy-and-exit and a manual-copy fallback.
-- [x] Repeated portal checks use fresh D-Bus connections; a connection failure does not imply that an installed backend needs reinstalling.
-- [x] GPLv3, branding, SVG/PNG assets, contribution docs, and AI-assistance disclosure.
-- [x] Cargo publication and tag-triggered GitHub releases with SHA-256 checksums.
-- [x] CI: formatting, Clippy, core/mock tests, native Rust PTY checks, Rust 1.89 compatibility, and Cargo package verification.
-- [x] Website featured project and launch badge deployed.
+## Evidence and open work
 
-## Implemented, with important validation still open
+The current source passes 31 default unit tests, three PTY tests, and an explicitly run Xvfb regression. CI also passes Rust 1.89, formatting, Clippy, and package verification. Debian, Alpine/musl, Fedora, Arch, and openSUSE container jobs pass their automated suites. Containers do not certify physical desktops.
 
-- [ ] **Automatic paste across applications:** 0.2.0 uses the keyboard-only desktop portal after clipboard delivery; it needs no ydotool helper. The maintainer accepted the local build, but insertion across browser fields, editors, and terminals still needs an application/version matrix. Portal acceptance does not prove that a field consumed Paste.
-- [ ] **Desktop lifecycle:** validate screen lock, suspend/resume, portal restart, logout/login, USB/Bluetooth disconnects, and default-microphone changes as separate scenarios. The screen-lock stop hook is implemented.
-- [ ] **Physical shortcut edges:** test rapid re-presses, modifier-release order, autorepeat, different layouts, and long holds on real hardware. Release stops capture without an added grace timer.
-- [ ] **Failure coverage:** auth rejection and HTTP 429 failover, storage-pressure retention, full-budget tail recovery, timestamp overlap, and truncated journals have automated coverage. Actual filesystem exhaustion, clipboard hangs/failure, abrupt power loss, and all crash windows need more coverage.
-- [ ] **Language quality:** English with Groq Turbo is user-tested. Other models/languages and mixed speech need evidence; Malayalam auto-detection was reported unsuccessful.
+KDE Wayland has real-user Groq dictation evidence. The candidate restores the listener and approved paste session on that system. Other physical desktops, provider accounts, languages, suspend/device changes, and application-specific paste need contributors. See the exact [support matrix](SUPPORT.md).
 
-## Performance and review still needed
+- [x] Maintainer authorizes automated validation and publication; unperformed manual scenarios remain unchecked.
+- [ ] Live Ollama, Sarvam, and OpenAI transcription and language-quality checks.
+- [ ] Physical GNOME, COSMIC, other Wayland compositors, X11, and non-systemd sessions.
+- [ ] Keypress-to-audio latency, matched app comparisons, and slow/offline workloads.
+- [ ] Further disk exhaustion, clipboard hangs, process crashes, and power-loss fault injection.
+- [ ] Independent security review and reproducible binary builds.
+- [ ] Package-channel validation and signing: [packaging](PACKAGING.md).
+- [x] Configure crates.io trusted publishing with GitHub OIDC; no long-lived Cargo token is stored in CI.
 
-- [ ] Controlled keypress-to-capture and release-to-clipboard benchmarks.
-- [ ] Current-release peak worker/helper memory and CPU measurements under long recordings and network failure.
-- [ ] A matched OpenWhispr comparison before publishing comparative RAM or speed numbers.
-- [ ] Independently verified reproducible binary builds.
-- [ ] Independent security/privacy review. Existing private-file checks and mock tests cover part of the implementation; they do not establish an independent audit.
-
-The documented 6.4 MiB idle RSS result is a labelled prototype sample. Retained audio uses disk space; it is not held in RAM between recordings. See [PERFORMANCE.md](PERFORMANCE.md).
-
-## Release housekeeping
-
-- [ ] **Automatic Cargo publishing:** the workflow exists, but the trusted publisher and repository variable must be configured once. Until enabled, releases are published locally with Cargo. See [RELEASING.md](RELEASING.md).
-- [ ] **Old `balb` crate deletion:** its release is yanked. Full deletion requires the signed-in crates.io web flow.
-
-## Future platform and provider work
-
-- [ ] More Linux distributions, desktops, X11, startup systems, and CPU/libc targets.
-- [ ] Sarvam, OpenAI transcription, and self-hosted backends; verify an audio API before claiming Ollama compatibility.
-- [ ] More provider/model controls and vocabulary hints.
-
-Use [ROADMAP.md](ROADMAP.md) for implementation checklists and [SUPPORT.md](SUPPORT.md) for exact systems/models that have been tested. Test reports and fixes are welcome.
+[Performance evidence](PERFORMANCE.md) · [Roadmap](ROADMAP.md) · [Test your setup](TESTING.md).

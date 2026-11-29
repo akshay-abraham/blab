@@ -1,42 +1,38 @@
-# Blab 0.2.0 release checklist
+# Candidate acceptance
 
-The maintainer accepted the local `0.2.0-rc.2` build and approved release on 2026-11-28, on Fedora 45 / KDE Plasma 6.8.3 / Wayland. Unchecked scenarios below remain open regression work; acceptance does not claim each one was individually tested.
-
-- [x] Maintainer acceptance and release approval.
-
-## Changes to test
-
-- [ ] Run `blab`, open **Check setup**, go back, and repeat at least three times. An installed, reachable portal should remain OK.
-- [ ] Open `blab` while the listener is stopped. Navigation and **p** for privacy should work without starting it or running desktop checks.
-- [ ] Resize the TUI to 80 × 24 and verify the menu, onboarding, privacy page, and input dialog remain usable.
-- [ ] Release the hold shortcut and verify capture ends immediately, without the previous 150 ms grace period.
-- [ ] If dependency checks fail, press **s** to skip checks and continue onboarding. Skipping leaves required tools required; it does not install them or mark the failed checks successful.
-- [x] Approve the native KDE keyboard-control dialog. Blab requests keyboard access only, without screen capture, pointer control, or another input daemon.
-- [x] `blab paste-status` reports `ready` after approval and after restarting the local candidate.
-- [ ] In an empty editor or browser text field, hold the recording shortcut, speak, and release. The result appears once and remains on the clipboard.
-- [ ] Test a text-entry program inside Foot. The native Paste key should use Foot's clipboard binding.
-- [ ] Copy the result manually with Ctrl+V in a normal text field; ensure Unicode and paragraphs survive.
-- [ ] Reject keyboard permission and confirm recording and clipboard delivery still work. Restart Blab to request permission again.
-- [ ] Re-press the recording shortcut or lock the screen while a paste is pending; a cancelled paste must not be inserted later.
-- [ ] Verify **Recordings** still offers Retry transcription, Copy transcript, and Open audio folder, with retained audio.
+**0.3.0.** The maintainer authorized release without another permission prompt or a manual test gate on 2026-11-29. Automated/package checks remain required. Unperformed physical tests below remain open.
 
 ## Automated evidence
 
-- Rust formatting, Clippy, unit/mock HTTP tests, and native PTY integration tests.
-- Repeated portal checks against the real desktop are an opt-in regression test; no microphone recording or Groq request is involved.
-- Paste gate cancellation, release after a failed press, and release after a timed-out press use synthetic tests without injecting input.
-- The PTY test uses a missing D-Bus socket to exercise dependency-check skipping consistently.
+- [x] Formatting, Clippy, Rust 1.89, Cargo package verification.
+- [x] 31 default unit tests, three PTY checks, explicit private-Xvfb regression.
+- [x] Debian, Alpine/musl, Fedora, Arch, openSUSE container suites.
+- [x] Mock provider schemas/auth, isolated credentials, cooldown/failover, recovery, storage protection.
+- [x] PTY onboarding: provider selection, hidden keys, key skip, paste consent.
+- [x] No-key worker exits before microphone capture or session creation.
+- [x] Current KDE listener restores shortcut and paste session; doctor passes.
+- [x] Optimized candidate measured at idle and during Groq public-sample transcription.
 
-## Work beyond 0.2.0
+## Physical checks still welcome
 
-- [ ] Additional Linux distributions, desktops, X11, architectures, and providers.
-- [ ] Controlled keypress-to-audio, release-to-clipboard, and peak-worker-memory benchmarks.
-- [ ] Physical suspend/resume, portal restart, device unplug/reconnect, and keyboard-layout validation.
-- [ ] Further fault injection for filesystem exhaustion, clipboard failure, and process crashes.
-- [ ] Independent security/privacy review and independently reproducible binary builds.
-- [ ] Configure crates.io trusted publishing, then enable its repository variable. GitHub tag releases already work; Cargo publication is currently manual.
-- [ ] Finish browser-side deletion of the mistaken `balb` crate if desired; its published version is already yanked.
+- [x] Maintainer authorizes publication after automated checks.
+- [ ] Complete onboarding, choose shortcut/provider, navigate the control center.
+- [ ] Choose copy only: no keyboard-control prompt; hold/release and manual paste work.
+- [ ] Enable paste: approve keyboard-only access; try editor, browser field, terminal.
+- [ ] Decline permission: recording and clipboard remain usable.
+- [ ] Skip cloud key: missing-key notification, microphone stays off.
+- [ ] Add key later and complete a take without repeating onboarding.
+- [ ] Speak for 60–90 seconds; check ordering, repetitions, paragraphs, chunk boundaries.
+- [ ] Lock or start another hold while paste is pending; stale paste stays cancelled.
+- [ ] Verify saved takes, retry, copy, and open-folder actions.
+- [ ] Repeat Check setup; shrink below 80×24, then resize to recover.
 
-## Release steps
+## Expand evidence independently
 
-Set the stable version to `0.2.0`, update the changelog, and pass CI on the exact release commit. Merge the approved changes, push the stable version tag, and publish the crate. Future releases require their own maintainer approval.
+- [ ] Live Ollama/Sarvam/OpenAI and multilingual quality.
+- [ ] Physical desktops, X11, non-systemd startup, architectures.
+- [ ] Suspend/resume, portal restart, hardware/layout/device changes.
+- [ ] Disk exhaustion, clipboard failure/hangs, abrupt termination.
+- [ ] COPR clean install, upgrade, signatures, removal.
+
+Record versions and results in [SUPPORT.md](SUPPORT.md). Untested rows stay unchecked. [Publishing steps](RELEASING.md).

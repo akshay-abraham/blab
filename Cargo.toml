@@ -1,9 +1,9 @@
 [package]
 name = "blab"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Hold to speak. Release to copy. A small Groq dictation tool for KDE Wayland."
+description = "Your mouth just got a keybinding. Performance-first Linux dictation in Rust."
 license = "GPL-3.0-only"
 readme = "README.md"
 repository = "https://github.com/akshay-abraham/blab"
@@ -12,16 +12,17 @@ categories = ["command-line-utilities", "multimedia::audio"]
 
 [dependencies]
 anyhow = "1"
-ratatui = "0.29"
-crossterm = "0.28"
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "layout-cache"] }
+crossterm = "0.29"
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "global_shortcuts", "remote_desktop", "screencast"] }
 futures-util = "0.3"
 libc = "0.2"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt", "macros", "signal", "time", "process", "net", "io-util"] }
+tokio = { version = "1", features = ["rt", "macros", "signal", "time", "process", "net", "io-util", "sync"] }
 toml = "0.8"
+x11rb = { version = "0.13", default-features = false, features = ["xkb", "xtest"] }
 
 [profile.release]
 opt-level = 3
@@ -29,4 +30,7 @@ lto = "thin"
 codegen-units = 1
 strip = true
 panic = "abort"
+
+[dev-dependencies]
+vt100 = "0.15"
 

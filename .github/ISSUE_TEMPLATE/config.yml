@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/akshay-abraham/blab/security/advisories/new
+    about: Do not put exploit details, credentials, or private recordings in public issues.
+  - name: Questions and ideas
+    url: https://github.com/akshay-abraham/blab/discussions
+    about: Ask, compare setups, and talk about the project.

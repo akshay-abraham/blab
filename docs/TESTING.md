@@ -13,7 +13,7 @@ Useful commands: `blab version`, `blab doctor`, and `blab status`. Do not includ
 
 ## Setup and basic dictation
 
-- [ ] First run guides desktop checks, hold shortcut, API key, and startup.
+- [ ] First run guides desktop, shortcut, provider, key/model, paste choice, and startup.
 - [ ] Arrow navigation works; `blab` opens the control center after onboarding.
 - [ ] Missing-tool hints can be copied before exit, or printed when clipboard support is absent.
 - [ ] Press **s** on failed dependency checks to continue onboarding; the checks remain visibly skipped.
@@ -23,9 +23,13 @@ Useful commands: `blab version`, `blab doctor`, and `blab status`. Do not includ
 - [ ] Hold starts capture, release stops it, and the microphone closes afterward.
 - [ ] Ready notification arrives after text is available on the clipboard.
 - [ ] Shortcut release stops capture immediately, without an added grace timer; re-pressing while processing shows the busy notification.
-- [ ] An unavailable paste helper leaves the clipboard intact; test automatic paste separately after approving desktop keyboard access in the 0.2.0 candidate.
+- [ ] Copy-only setup requests no keyboard permission; optional paste works after explicit desktop consent.
 - [ ] Manual paste preserves Unicode, punctuation, and paragraphs.
 - [ ] Worker exits after processing; listener remains quiet at idle.
+
+- [ ] Skip cloud key entry; recording notifies without opening the microphone. Add a key later.
+- [ ] Switch provider/model, then retry an older take; it must retain its original provider.
+- [ ] Verify your saved audio/clipboard/shortcut/startup adapters and manual reconfiguration.
 
 ## Longer speech and language quality
 
@@ -65,3 +69,13 @@ cargo test --locked repeated_portal_checks_keep_working_in_one_process -- --igno
 ```
 
 The live Groq test remains a separate opt-in check and consumes API quota.
+
+## Native X11 regression
+
+On a system with Xvfb installed, this uses a private display, never your actual keyboard:
+
+```sh
+cargo test --locked x11_hold_release_autorepeat_and_lock_modifiers -- --ignored
+```
+
+The distribution workflow runs Rust/PTY/Xvfb checks in Debian, Alpine/musl, Fedora, Arch, and openSUSE userspaces. Physical compositor, provider account, and language-quality reports remain separate.

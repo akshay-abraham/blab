@@ -1,82 +1,60 @@
-<p align="center"><img src="https://raw.githubusercontent.com/akshay-abraham/blab/main/assets/blab-icon.png" width="112" height="112" alt="Blab's burnt-orange loosewire speech icon"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/akshay-abraham/blab/main/assets/blab-icon.png" width="112" height="112" alt="Blab's burnt-orange loosewire icon"></p>
 
-# Blab
+# Blab <sup>experimental</sup>
 
 ### Your mouth just got a keybinding.
 
-**100% Rust application and tests. Linux-first. Hold, yap, done.**
+**100% Rust.**
 
-Your voice should feel like an extension of your keyboard. Hold **Meta+Space**, speak your mind, release. Groq Whisper turns your rant into text. Blab saves it, copies it, then tries to paste. A **“your yapping is ready”** notification means it's on your clipboard, ready for **Ctrl+V** whenever you need it.
+Hold **Meta+Space**. Yap. Release. Your words land on the clipboard. **Ctrl+V**, and get on with your life. Enable automatic paste if you want Blab to handle that last step too.
 
-<p align="center"><kbd>Hold</kbd> → 🎙️ yap → <kbd>Release</kbd> → 📋 copied → ⚡ paste</p>
-
-**We do not need a whole-ass Chromium RAM hog to use a fucking microphone.**
-
-I have a **13-year-old laptop**. I know what RAM is worth. Sam Altman and I are coming for every gigabyte wasted on a microphone button. *Sam does not know he's on this team.*
-
-[OpenWhispr](https://github.com/OpenWhispr/openwhispr#tech-stack) brings Electron and React. **Blab brings Rust and a keybinding.** Your voice should feel native, fast, and as ordinary as pressing a key. Foot-terminal energy: stay small, start snappy, get out of the way. Your last gigabyte deserves better.
+Your last gigabyte deserves better than a whole-ass browser attached to a microphone. Linux first. Performance first. Foot energy.
 
 ## ⚡ Install
-
-**Prerequisites:** Rust **1.89+**, a C compiler, a Groq API key, and **KDE Plasma on Wayland** with PipeWire, WirePlumber, wl-clipboard, libnotify, and the Global Shortcuts portal. This release targets Fedora KDE; additional systems need testing.
 
 ```sh
 cargo install blab --locked
 blab setup
 ```
 
-Setup checks your desktop, helps you choose a hold shortcut, and accepts your API key. Missing a tool? It shows a suggested install command for Fedora or Arch, with **copy command and exit**. Review it, install, and run setup again, or press **s** to skip the checks for this setup session. Required tools remain required to record. Blab never runs a package manager for you.
+Rust **1.89+** and a C compiler are needed to build. Setup checks the desktop's audio, clipboard, and notification tools, saves its adapters, and offers dependency commands when something is missing.
 
-KDE may ask you to approve the shortcut. The tiny listener starts at login; recording and transcription workers exit when done. Open **`blab`** any time for keys, settings, checks, and recordings. Run **`blab setup`** to revisit onboarding.
+[Cargo](https://crates.io/crates/blab) · [Fedora / COPR](docs/PACKAGING.md#fedora-copr) · [Arch repository](docs/PACKAGING.md#custom-arch-repository) · [APT](docs/PACKAGING.md#apt)
 
-[crates.io](https://crates.io/crates/blab) · [GitHub releases](https://github.com/akshay-abraham/blab/releases) · [Full guide](docs/GUIDE.md)
+<sub>See each channel for availability, prerequisites, and signed-repository instructions.</sub>
 
-## Small footprint. Your thoughts still get a safety net.
 
-Going small doesn't mean letting a network tantrum burn your best idea. Blab saves audio and completed chunks, keeps recordings for **at least 15 days**, and lets you retry from the terminal. No fixed recording count; the default **256 MiB** storage budget holds roughly **two hours of audio**, depending on chunk overlap and metadata. If it fills, Blab protects those takes and stops new capture. Raise the limit in Settings when needed.
 
-Transcription failed? **Don't worry, yaar. Your saved audio isn't going to ashes.**
+[Get a Groq key](https://console.groq.com/keys). Free tier, with limits. **Groq, not Elon's Grok.** Different q. Different party.
 
-```sh
-blab retry
-```
+## Tiny when you're quiet. Busy only when you yap.
 
-Pick your take → **Retry transcription**. Completed work is reused. Audio stays saved after success, too. Your files stay private to your user; Blab does not encrypt them. [Retention and recovery](docs/GUIDE.md#files-and-recovery).
-
-## Built to stay out of the damn way
-
-| Decision | What you get |
+| Phase | App RAM |
 | --- | --- |
-| Rust + native PipeWire capture | A recorder without a browser engine |
-| One event-driven listener | Sleeps between shortcuts; no idle polling |
-| Audio before HTTP setup | Capture gets first dibs |
-| Pause-aware chunks near **25 seconds** | Groq works while you're still yapping |
-| **Immediate release** | No added wait between shortcut release and stopping capture |
-| Workers that exit | Recording and API memory leave with the job |
-| Local paragraph formatting | No extra formatting-model call |
-| Saved text → clipboard → paste attempt | Paste trouble doesn't eat your words |
+| Idle listener | **5.9 MiB** |
+| Recording + transcription | **24.4 MiB** sampled peak |
 
-**Prototype idle sample: 6.4 MiB RSS, one thread, zero CPU ticks over 10 seconds.** That's one measured build on one laptop, not a universal promise. [Measurements and performance decisions](docs/PERFORMANCE.md).
+RSS samples from the experimental build with Groq. [Method, PSS, and raw results](docs/PERFORMANCE.md). Local model-server RAM is extra.
 
-Blab uses the desktop keyboard portal for automatic paste, after native permission approval. It sends a single Paste key press and release, without a separate input daemon. Paste remains best effort: focus, permissions, and application bindings vary. Your transcript stays saved and copied. Audio goes to Groq; internet, API limits, and provider charges apply. [Privacy](SECURITY.md).
+- **Idle:** the hotkey listener waits. No recorder, API worker, or TUI running in the background.
+- **Mic first:** capture starts before the HTTP client and notifications.
+- **Work ahead:** pause-aware chunks around **25 seconds** transcribe while you're still speaking.
+- **Clean exit:** the worker leaves when the take is done. Transcript progress appends instead of rereading your entire rant.
 
-**Groq Whisper is the default for fast cloud transcription.** Local inference doesn't need to compete with the rest of your laptop for memory. Self-hosted transcription, including an Ollama integration if it can supply the needed audio API, is on the [roadmap](docs/ROADMAP.md). Those backends are future work, not a feature we're pretending ships today.
+Groq is the recommended default. Onboarding also offers **Ollama, Sarvam, and OpenAI**. Only your selected provider receives audio. [Engines and setup](docs/PROVIDERS.md).
 
-| | Blab | OpenWhispr |
-| --- | --- | --- |
-| Application | Rust | Electron + React |
-| Interface | Hold shortcut + terminal control center | Graphical desktop app |
-| Transcription today | Groq Whisper | Local and cloud models |
-| Platform scope | Fedora KDE Wayland validated; more Linux support planned | macOS, Windows, Linux |
+**Clipboard always comes first.** Paste asks for desktop keyboard permission. Want to keep it lean? Choose copy only. No keyboard-control session. Ctrl+V still slaps.
 
-That's an architecture comparison, not a made-up RAM shootout. Our prototype measurement is linked above; a matched benchmark of both apps is still needed. OpenWhispr stack and backend claims come from its [README](https://github.com/OpenWhispr/openwhispr).
+## Your good idea doesn't go to ashes
+
+Audio stays saved for **at least 15 days**, including after success. A bad connection can ruin your mood, not the recovery journal. Run **`blab retry`**, pick the take, and retry. Finished chunks are reused.
+
+Files are private to your user, unencrypted. The storage limit protects saved takes and stops new capture when full. [Recovery and privacy](SECURITY.md).
 
 ## Bring your weird Linux
 
-Help us get this tiny yapping machine working everywhere. **Test your setup, tick its checklist entry, and open a PR with versions, results, notes, and bugs.** Compatibility reports, performance fixes, UI polish, and documentation all count.
+Wayland, X11, desktop portals, compositor bindings, PipeWire, PulseAudio, ALSA, systemd, XDG autostart. Small adapters. One keyboard habit.
 
-[System checklist](docs/SUPPORT.md) · [How to test](docs/TESTING.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Releases and CI](docs/RELEASING.md)
+[Test a combination and send a PR](docs/SUPPORT.md). Versions, notes, bugs, measurements, and polish welcome. [Desktop guide](docs/PLATFORMS.md) · [Roadmap](docs/ROADMAP.md).
 
-English dictation is user-tested on Fedora 45 / KDE Plasma 6.8.3 / Wayland. Other combinations need evidence; Malayalam needs improvement. Sarvam and expanded desktop support are planned.
-
-Built by [Akshay](https://github.com/akshay-abraham). **AI-assisted and vibe coded with OpenAI Codex. GPLv3.** Early software, real tests, plenty to polish. [License](LICENSE).
+Built by [Akshay](https://github.com/akshay-abraham). **GPLv3. Vibe coded with Codex.**
