@@ -19,8 +19,14 @@ By contributing, you agree to license your contribution under GPL-3.0-only. Do n
 
 Before sending a patch, run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`. `cargo test --locked` also checks the real terminal UI through a native Rust PTY test. This uses isolated fake credentials and never records audio or calls an API. Keep `Cargo.lock` committed. Tests should exercise meaningful behavior and use synthetic audio or mock HTTP responses; they must not require real credentials or record a developer's microphone without deliberate action.
 
-Keep the listener event driven. Desktop-specific behavior belongs in `desktop.rs`, capture in `audio.rs`, API/pool logic in `groq.rs`, storage in `store.rs`, and setup UI in `setup.rs`. Future platform adapters should be selected during setup/startup, rather than repeatedly detected in the recording loop.
+Keep the listener event driven. Put desktop selection in `platform.rs`, shortcuts in `shortcuts.rs`, capture in `audio.rs`, provider requests in `transcribe.rs`, storage in `store.rs`, and terminal rendering in `setup/ui.rs`. Select platform adapters during setup rather than detecting the OS in the audio loop. See the [reviewer map](docs/ARCHITECTURE.md).
 
 Never put keys, actual transcripts, recordings, or private environment files in commits, screenshots, issue reports, or CI output. See SECURITY.md for reporting guidance.
 
 For bugs, include the Blab version, Linux distribution, desktop/Wayland or X11 session, how to reproduce, expected and actual behavior, and redacted operational logs. For performance reports, distinguish listener RSS/PSS from peak worker memory, include helper processes, and state recording length and build profile.
+
+## Review and releases
+
+Small PRs are easiest to verify. Disclose AI assistance when it helps reviewers understand the work; the author remains responsible for every line, license, and test. No CLA or copyright transfer is required. Follow the [community guidelines](CODE_OF_CONDUCT.md).
+
+Ordinary pushes run checks. Package/crate publication follows a release event, with separate experimental and stable channels. Maintainer acceptance is required before stable release. Report security concerns through [private security reporting](https://github.com/akshay-abraham/blab/security/advisories/new).

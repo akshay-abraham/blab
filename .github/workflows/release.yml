@@ -18,9 +18,11 @@ concurrency:
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
+  security:
+    uses: ./.github/workflows/security.yml
   build:
     name: Build Linux x86_64 release
-    needs: checks
+    needs: [checks, security]
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -122,16 +124,16 @@ jobs:
 
   repositories:
     name: Build and publish signed Linux repositories
-    needs: [checks, github-release]
-    if: ${{ always() && needs.checks.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.github-release.result == 'success') }}
+    needs: [checks, security, github-release]
+    if: ${{ always() && needs.checks.result == 'success' && needs.security.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.github-release.result == 'success') }}
     uses: ./.github/workflows/repositories.yml
     with:
       experimental_only: ${{ github.event_name == 'workflow_dispatch' || contains(github.ref_name, '-') }}
     secrets: inherit
   copr:
     name: Submit native Fedora builds
-    needs: [checks, github-release]
-    if: ${{ always() && needs.checks.result == 'success' && needs.github-release.result == 'success' }}
+    needs: [checks, security, github-release]
+    if: ${{ always() && needs.checks.result == 'success' && needs.security.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.github-release.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: package-publishing
@@ -151,8 +153,10 @@ jobs:
           trap 'rm -f "$config"' EXIT
           chmod 600 "$config"
           printf '%s\n' "$COPR_CONFIG" > "$config"
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)
           project=blab
-          if [[ "$RELEASE_TAG" == *-* ]]; then project=blab-experimental; fi
+          if [[ "$version" == *-* ]]; then project=blab-experimental; fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then test "$project" = blab-experimental; fi
           copr-cli --config "$config" buildscm "akshayabraham/$project" \
             --clone-url https://github.com/akshay-abraham/blab.git \
             --commit "$GITHUB_SHA" --spec packaging/rpm/blab.spec --method make_srpm

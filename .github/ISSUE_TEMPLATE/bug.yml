@@ -1,0 +1,38 @@
+name: Bug report
+description: Something broke. Help us reproduce it.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Keep API keys, private audio, and transcripts out of reports. Use private security reporting for vulnerabilities.
+  - type: input
+    id: version
+    attributes:
+      label: Blab version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: Your system
+      description: Distribution/version, desktop or WM/version, Wayland or X11, audio service, selected adapters.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps, expected result, actual result
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted diagnostics
+      description: blab doctor output, relevant operational logs, provider/model and language. Never paste credential files.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed credentials and private audio/transcripts.
+          required: true

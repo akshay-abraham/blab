@@ -4,6 +4,7 @@ Tiny app. Plenty of Linux out there. Here is the useful stuff without turning th
 
 | You want to… | Go here |
 | --- | --- |
+| Review the architecture and boundaries | [Reviewer map](ARCHITECTURE.md) |
 | Install, configure, recover a recording | [The guide](GUIDE.md) |
 | See shipped features and remaining validation | [Release status](STATUS.md) |
 | Configure desktop integration | [Desktop adapters](PLATFORMS.md) |

@@ -18,7 +18,7 @@ BuildRequires:  desktop-file-utils
 Requires:       (pipewire-utils or pulseaudio-utils or alsa-utils)
 Requires:       (wl-clipboard or xclip or xsel)
 Requires:       libnotify
-Recommends:     xdg-desktop-portal
+Suggests:       xdg-desktop-portal
 
 %description
 Performance-first Linux dictation in Rust. Hold a shortcut, speak, and release

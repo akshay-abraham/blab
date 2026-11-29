@@ -16,8 +16,27 @@ apt_dir="site/apt/$PACKAGE_CHANNEL"
 arch_dir="site/arch/$PACKAGE_CHANNEL/x86_64"
 mkdir -p "$apt_dir/pool" "$arch_dir" site/provenance
 if [[ ${REFRESH_ONLY:-false} != true ]]; then
-    cp out/deb/*.deb "$apt_dir/pool/"
-    cp out/arch/*.pkg.tar.zst "$arch_dir/"
+    if [[ -f "site/provenance/$PACKAGE_CHANNEL.json" ]]; then
+        previous=$(jq -r .version "site/provenance/$PACKAGE_CHANNEL.json")
+        incoming_deb=${PACKAGE_VERSION/-/~}
+        previous_deb=${previous/-/~}
+        if dpkg --compare-versions "$incoming_deb" lt "$previous_deb"; then
+            echo 'Refusing to downgrade the published channel.' >&2
+            exit 1
+        fi
+    fi
+    for package in out/deb/*.deb out/arch/*.pkg.tar.zst; do
+        destination="$arch_dir/$(basename "$package")"
+        if [[ "$package" == *.deb ]]; then destination="$apt_dir/pool/$(basename "$package")"; fi
+        if [[ -f "$destination" ]]; then
+            if ! cmp --silent "$package" "$destination"; then
+                echo 'A package with this version already exists with different bytes. Bump its version.' >&2
+                exit 1
+            fi
+        else
+            cp "$package" "$destination"
+        fi
+    done
     jq -n --arg commit "$GITHUB_SHA" --arg version "$PACKAGE_VERSION" --arg channel "$PACKAGE_CHANNEL" \
         --arg run "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
         '{source_commit:$commit,version:$version,channel:$channel,build_run:$run}' > "site/provenance/$PACKAGE_CHANNEL.json"
@@ -27,6 +46,10 @@ mkdir -m700 "$GNUPGHOME"
 gpg --batch --import "$private/signing-key.asc"
 actual=$(gpg --batch --with-colons --list-secret-keys "$key" | awk -F: '$1=="fpr"{print $10;exit}')
 [[ $actual == "$key" ]]
+if [[ ${REFRESH_ONLY:-false} != true ]]; then
+    gpg --batch --yes --local-user "$key" --armor --detach-sign \
+        --output "site/provenance/$PACKAGE_CHANNEL.json.asc" "site/provenance/$PACKAGE_CHANNEL.json"
+fi
 (
     cd "$apt_dir"
     rm -f Release Release.gpg InRelease

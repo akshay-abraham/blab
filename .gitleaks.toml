@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public package-signing fingerprint, published with the public key"
+regexes = ['''C8901CFC14D204147D07A098EF2686E2F0E59D2D''']

@@ -1,6 +1,6 @@
 [package]
 name = "blab"
-version = "0.3.0-rc.1"
+version = "0.3.0-rc.2"
 edition = "2024"
 rust-version = "1.89"
 description = "Your mouth just got a keybinding. Performance-first Linux dictation in Rust."
@@ -12,8 +12,8 @@ categories = ["command-line-utilities", "multimedia::audio"]
 
 [dependencies]
 anyhow = "1"
-ratatui = "0.29"
-crossterm = "0.28"
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "layout-cache"] }
+crossterm = "0.29"
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "global_shortcuts", "remote_desktop", "screencast"] }
 futures-util = "0.3"
 libc = "0.2"

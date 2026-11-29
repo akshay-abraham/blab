@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.3.0: experimental work
+## 0.3.0-rc.2: experimental work
+
+- Upgrade Ratatui/Crossterm and resolve RustSec cache unsoundness and unmaintained-dependency warnings; select only the UI backend and layout-cache features needed here.
 
 - Keep Groq as the recommended default; add Ollama, Sarvam, and OpenAI adapters behind provider selection.
 - Select a provider during onboarding, skip a cloud key when needed, and keep provider credentials and cooldown state separate.

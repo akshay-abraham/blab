@@ -8,6 +8,9 @@ on:
       refresh_only:
         type: boolean
         default: false
+      refresh_channel:
+        type: string
+        default: experimental
 permissions:
   contents: read
 concurrency:
@@ -19,6 +22,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       channel: ${{ steps.version.outputs.channel }}
+      available: ${{ steps.version.outputs.available }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -26,14 +30,28 @@ jobs:
       - id: version
         env:
           EXPERIMENTAL_ONLY: ${{ inputs.experimental_only }}
+          REFRESH_ONLY: ${{ inputs.refresh_only }}
+          REFRESH_CHANNEL: ${{ inputs.refresh_channel }}
         run: |
           version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]
           channel=stable
           if [[ "$version" == *-* ]]; then channel=experimental; fi
           if [[ "$EXPERIMENTAL_ONLY" == true ]]; then test "$channel" = experimental; fi
+          available=true
+          if [[ "$REFRESH_ONLY" == true ]]; then
+            case "$REFRESH_CHANNEL" in stable|experimental) ;; *) exit 1;; esac
+            channel=$REFRESH_CHANNEL
+            status=$(curl --silent --show-error --output /tmp/channel.json --write-out '%{http_code}' --max-time 30 "https://akshay-abraham.github.io/blab-packages/provenance/$channel.json")
+            case "$status" in
+              200) ;;
+              404) available=false ;;
+              *) echo "Repository status check failed: HTTP $status" >&2; exit 1 ;;
+            esac
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "available=$available" >> "$GITHUB_OUTPUT"
   build:
     needs: version
     if: ${{ !inputs.refresh_only }}
@@ -71,7 +89,7 @@ jobs:
           retention-days: 14
   publish:
     needs: [version, build]
-    if: ${{ always() && needs.version.result == 'success' && (needs.build.result == 'success' || inputs.refresh_only) }}
+    if: ${{ always() && needs.version.result == 'success' && needs.version.outputs.available == 'true' && (needs.build.result == 'success' || inputs.refresh_only) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: package-publishing
