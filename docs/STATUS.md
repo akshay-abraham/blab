@@ -37,7 +37,9 @@ KDE Wayland has real-user Groq dictation evidence. The 0.3.0 listener restores t
 
 ## Next
 
-Unreleased: a 5 ms shortcut-release grace catches tiny release/repress gaps without starting a new take. Screen lock, shutdown and explicit stop bypass it. The timer exists only during a pending release.
+Unreleased: two routine sound cues (recording started and clipboard ready), a disconnected cue for errors, and a static Plasma tray indicator. Feedback and tray visibility are configurable. GNOME paste permission changes are not included. See the [feedback guide](GUIDE.md#sounds-and-tray-indicator-next-update).
+
+A 5 ms shortcut-release grace catches tiny release/repress gaps without starting a new take. Screen lock, shutdown and explicit stop bypass it. The timer exists only during a pending release.
 
 Review README and TUI wording, gather system reports, then add optional whisper.cpp setup/adapters. No local runtime or weights are bundled today. The existing Ollama endpoint adapter remains separate from that planned work. [Roadmap](ROADMAP.md).
 

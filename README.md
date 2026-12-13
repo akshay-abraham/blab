@@ -111,7 +111,7 @@ RSS samples from 0.3.0 with Groq on one machine, not memory limits.[^ram]
 ### Where the speed comes from
 
 - **Wait cheaply.** The listener sleeps between events. No idle recorder, API worker or TUI.
-- **Record first.** Capture starts before HTTP setup and notifications. Desktop adapters are saved during setup.
+- **Record first.** Capture starts before HTTP setup and feedback. Desktop adapters are saved during setup.
 - **Work while you talk.** Pause-aware chunks around **25 seconds** transcribe before release. Bounded buffers keep long speeches from filling RAM.
 - **Leave when done.** The worker exits after the take. The control center runs separately, when opened.
 

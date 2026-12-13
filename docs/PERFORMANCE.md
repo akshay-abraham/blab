@@ -67,3 +67,50 @@ The code is one Rust binary with separate process roles and on-demand clients. I
 Cargo installation and the published native package recipes use optimized release builds. The measurements above describe the exact sampled binary and configuration, not a separate benchmark of every package channel or desktop. [Installation methods](PACKAGING.md).
 
 Requested PipeWire latency is 20 ms; that is not a measured keypress-to-audio time. End-to-end startup, completion, automatic paste, and adverse-network latency still need controlled benchmarks. Reproducible performance patches are welcome.
+
+## Unreleased feedback design
+
+Normal takes replace three `notify-send` calls with two PCM sound cues. The
+start cue follows the first complete microphone sample written to the live
+journal; release changes state without a cue. Clipboard readiness is signaled
+before the optional paste round trip. Errors retain explanatory notifications.
+
+Three bundled 48 kHz mono PCM assets occupy about 216 KiB in total. They are
+materialized in the private runtime directory once per listener start. Playback
+uses at most one on-demand native helper, with cancellation and a two-second
+deadline. There is no always-open playback stream. The tray publishes state over
+D-Bus and lets Plasma render static SVG icons. A latest-value channel bounds
+pending feedback; no waveform, animation, status polling or idle timer is added.
+The audio worker's existing deadline thread also bounds microphone startup to
+five seconds without adding another thread.
+
+The published 0.3.0 memory figures above do **not** include these changes. Sound
+asset size is not total runtime overhead. Audible latency, suspended outputs,
+Bluetooth, speaker-to-microphone leakage and loaded-machine behavior require
+separate measurements. Requested playback latency is 20 ms, not a guarantee.
+
+### Feedback measurements, 2026-12-13
+
+Optimized unreleased feedback build on this laptop, Fedora 45, kernel
+7.3.8-300.fc45.x86_64, Plasma 6.8.4, PipeWire 1.6.12, Rust 1.100.1.
+An isolated listener used external compositor bindings, copy-only mode, sounds
+enabled, and the real session bus/Plasma tray host. After a two-second settle,
+`/proc/PID/smaps_rollup`, CPU ticks, threads and children were sampled once per
+second over eight seconds. No capture, provider request or playback ran in this
+idle test; shared desktop services are excluded.
+
+| Idle configuration | Final RSS | Final PSS | Threads | Observed CPU ticks | Children |
+| --- | --- | --- | --- | --- | --- |
+| Tray off | 6,252 KiB | 4,308 KiB | 1 | 0 | 0 |
+| Tray on | 6,464 KiB | 4,478 KiB | 1 | 0 | 0 |
+
+Separately, all three WAVs completed through `pw-play` into a private PipeWire null
+sink. Roughly 20 ms samples after linking observed player-only peaks of
+9,416–9,552 KiB RSS / 4,508–4,658 KiB PSS. Those helpers exit after each cue;
+they are not resident idle costs. The server and sampler are excluded. This is
+not a full recording peak or a matched comparison with 0.3.0. Playback durations
+include the sound itself and manual linking, so they do not establish audible
+latency. Physical microphone/speaker leakage, Bluetooth, suspend and controlled
+memory-pressure trials remain manual checks.
+
+[Raw samples, scope and release-binary SHA-256](benchmarks/2026-12-13-feedback/summary.json).

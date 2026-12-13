@@ -217,6 +217,11 @@ impl App {
                 ),
                 format!("Local server        {}", self.cfg.local_url),
                 "Desktop adapters    Audio / clipboard / shortcut / startup".into(),
+                format!("Feedback            {}", self.cfg.feedback.label()),
+                format!(
+                    "Tray icon           {}",
+                    if self.cfg.tray_icon { "on" } else { "off" }
+                ),
             ],
             Page::Recovery => self
                 .sessions
@@ -766,6 +771,16 @@ fn action(app: &mut App, key: KeyCode, tx: &mpsc::Sender<Task>) -> Result<()> {
             app.status = "Adapter saved. Restart Blab to apply. Enter cycles a choice.".into();
         }
         Page::Settings if key == KeyCode::Enter => {
+            if app.selected == 12 || app.selected == 13 {
+                if app.selected == 12 {
+                    app.cfg.feedback = app.cfg.feedback.next();
+                } else {
+                    app.cfg.tray_icon = !app.cfg.tray_icon;
+                }
+                save(&app.cfg)?;
+                app.status = "Saved. Restart the listener to apply feedback settings.".into();
+                return Ok(());
+            }
             if app.selected == 11 {
                 app.go(Page::Adapters);
                 return Ok(());
@@ -1037,6 +1052,26 @@ fn doctor_lines() -> Vec<String> {
         });
     }
     lines.push(format!("INFO  Startup: {:?}", plan.startup));
+    if cfg.feedback == crate::feedback::Mode::Sounds {
+        let tool = crate::feedback::playback_tool(plan.audio);
+        lines.push(format!(
+            "{}  {tool}",
+            if crate::platform::available(tool) {
+                "OK"
+            } else {
+                "MISSING"
+            }
+        ));
+    }
+    lines.push(format!(
+        "INFO  Feedback: {}; tray {}",
+        cfg.feedback.label(),
+        if cfg.tray_icon {
+            "on (requires a tray host)"
+        } else {
+            "off"
+        }
+    ));
     lines.push(
         if cfg.auto_paste {
             "INFO  Automatic paste enabled; desktop keyboard permission may be requested"

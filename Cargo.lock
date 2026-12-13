@@ -102,6 +102,7 @@ dependencies = [
  "toml",
  "vt100",
  "x11rb",
+ "zbus",
 ]
 
 [[package]]

@@ -32,9 +32,17 @@ jobs:
       - name: Check the standalone memory sampler
         run: |
           rustfmt --edition 2024 --check tools/memory.rs
+          rustfmt --edition 2024 --check tests/support/feedback_helper.rs
           rustc --edition 2024 -O tools/memory.rs -o /tmp/blab-memory
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Tray state and host restart on a private session bus
+        run: |
+          if ! command -v dbus-run-session >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends dbus-daemon
+          fi
+          dbus-run-session -- env BLAB_TEST_PRIVATE_BUS=1 cargo test --locked tray_exports_state -- --ignored
       - name: Native X11 hold and release on a private display
         run: |
           if ! command -v Xvfb >/dev/null; then

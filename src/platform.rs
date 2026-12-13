@@ -146,13 +146,13 @@ pub fn install_hint(release: &str, tools: &[&str]) -> Option<String> {
     let mut packages = Vec::new();
     for tool in tools {
         let package = match (*tool, family) {
-            ("pw-record", "fedora") => "pipewire-utils",
-            ("pw-record", "arch") => "pipewire-audio",
-            ("pw-record", "debian") => "pipewire-bin",
-            ("pw-record", _) => "pipewire-tools",
-            ("parec", "debian" | "fedora") => "pulseaudio-utils",
-            ("parec", _) => "pulseaudio",
-            ("arecord", _) => "alsa-utils",
+            ("pw-record" | "pw-play", "fedora") => "pipewire-utils",
+            ("pw-record" | "pw-play", "arch") => "pipewire-audio",
+            ("pw-record" | "pw-play", "debian") => "pipewire-bin",
+            ("pw-record" | "pw-play", _) => "pipewire-tools",
+            ("parec" | "paplay", "debian" | "fedora") => "pulseaudio-utils",
+            ("parec" | "paplay", _) => "pulseaudio",
+            ("arecord" | "aplay", _) => "alsa-utils",
             ("wl-copy", _) => "wl-clipboard",
             ("xclip", _) => "xclip",
             ("xsel", _) => "xsel",

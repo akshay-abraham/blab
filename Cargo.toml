@@ -23,6 +23,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["rt", "macros", "signal", "time", "process", "net", "io-util", "sync"] }
 toml = "0.8"
 x11rb = { version = "0.13", default-features = false, features = ["xkb", "xtest"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }
 
 [profile.release]
 opt-level = 3

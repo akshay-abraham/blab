@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Replace routine start/stop/ready popups with enter and clipboard-ready tones; release stays quiet. Use the disconnected tone for errors, with explanatory notifications and duplicate-error suppression.
+- Add a static Plasma tray indicator with original Breeze-style Blab speech-loop SVGs. Publish worker state over a per-take pipe; no GUI toolkit, animation, polling or persistent playback stream.
+- Add Feedback (sounds / notifications / silent) and Tray icon settings. Native players are bounded, cancelled when obsolete, and reaped; setup checks the matching playback helper.
+- Confirm recording from microphone samples, bound capture startup to five seconds, report unexpected microphone exits, and signal clipboard readiness before optional paste delivery. GNOME permission behavior is unchanged.
+
 - Add a 5 ms shortcut-release grace. A quick repress continues the same take; screen lock, explicit stop and shutdown still stop capture immediately. No idle polling or extra dependency.
 
 ## 0.3.0: 2026-11-29

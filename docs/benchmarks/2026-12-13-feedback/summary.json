@@ -1,0 +1,194 @@
+{
+  "measured_at_utc": "2026-12-13T15:42:58.090217+00:00",
+  "environment": {
+    "kernel": "7.3.8-300.fc45.x86_64",
+    "rust": "1.100.1 (20ddd0171 2026-11-25)",
+    "desktop": "KDE Plasma 6.8.4",
+    "pipewire": "1.6.12",
+    "profile": "release, opt-level 3, thin LTO, one codegen unit, stripped"
+  },
+  "idle": {
+    "binary_sha256": "0980f9d823ededd204ea82ade028eae2853e571a0805201f11896a22f62ddcc9",
+    "scope": "Isolated external-shortcut listener, copy-only, sounds enabled; real session bus/Plasma host when tray enabled; no recording or playback; eight seconds after two-second settle",
+    "clock_ticks_per_second": 100,
+    "results": [
+      {
+        "tray": false,
+        "samples": [
+          {
+            "rss_kib": 6252,
+            "pss_kib": 4308,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6252,
+            "pss_kib": 4308,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6252,
+            "pss_kib": 4308,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6252,
+            "pss_kib": 4308,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6252,
+            "pss_kib": 4308,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6252,
+            "pss_kib": 4308,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6252,
+            "pss_kib": 4308,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6252,
+            "pss_kib": 4308,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6252,
+            "pss_kib": 4308,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          }
+        ],
+        "cpu_tick_delta": 0,
+        "log": "1797176523 listener ready; binding compositor press/release bindings\n"
+      },
+      {
+        "tray": true,
+        "samples": [
+          {
+            "rss_kib": 6464,
+            "pss_kib": 4478,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6464,
+            "pss_kib": 4478,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6464,
+            "pss_kib": 4478,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6464,
+            "pss_kib": 4478,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6464,
+            "pss_kib": 4478,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6464,
+            "pss_kib": 4478,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6464,
+            "pss_kib": 4478,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6464,
+            "pss_kib": 4478,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          },
+          {
+            "rss_kib": 6464,
+            "pss_kib": 4478,
+            "cpu_ticks": 0,
+            "threads": 1,
+            "children": []
+          }
+        ],
+        "cpu_tick_delta": 0,
+        "log": "1797176533 listener ready; binding compositor press/release bindings\n"
+      }
+    ]
+  },
+  "native_playback": {
+    "scope": "pw-play alone, three source WAVs, private PipeWire null sink with a dummy driver and manual links; approximately 20 ms /proc smaps_rollup samples after linking. Server, sampling process and desktop excluded. Not a full-take benchmark or audible-latency measurement.",
+    "requested_latency_ms": 20,
+    "results": [
+      {
+        "asset": "enter_voice_mode",
+        "linked_to_private_null_sink": true,
+        "status": 0,
+        "elapsed_ms": 841.6,
+        "error": "",
+        "sampled_peak_rss_kib": 9508,
+        "sampled_peak_pss_kib": 4658,
+        "samples": 30
+      },
+      {
+        "asset": "exit_voice_mode",
+        "linked_to_private_null_sink": true,
+        "status": 0,
+        "elapsed_ms": 1040.2,
+        "error": "",
+        "sampled_peak_rss_kib": 9552,
+        "sampled_peak_pss_kib": 4651,
+        "samples": 47
+      },
+      {
+        "asset": "disconnected",
+        "linked_to_private_null_sink": true,
+        "status": 0,
+        "elapsed_ms": 823.4,
+        "error": "",
+        "sampled_peak_rss_kib": 9416,
+        "sampled_peak_pss_kib": 4508,
+        "samples": 36
+      }
+    ],
+    "application_playback_deadline_seconds": 2
+  }
+}

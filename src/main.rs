@@ -2,6 +2,7 @@
 mod audio;
 mod config;
 mod desktop;
+mod feedback;
 mod lock;
 mod paste;
 mod pause;
@@ -11,6 +12,7 @@ mod setup;
 mod shortcuts;
 mod store;
 mod transcribe;
+mod tray;
 mod worker;
 
 fn main() {
@@ -29,7 +31,10 @@ fn run() -> anyhow::Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str).unwrap_or("dashboard") {
         "daemon" | "server" => desktop::daemon(),
-        "worker" => worker::record(),
+        "worker" => {
+            feedback::enable_worker();
+            worker::record()
+        }
         "start" | "stop" | "status" | "paste-status" => {
             println!("{}", desktop::control(&args[0])?);
             Ok(())

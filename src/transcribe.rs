@@ -259,7 +259,7 @@ impl Pool {
                         crate::desktop::notify(
                             "Blab · tiny pit stop",
                             "Audio is safe. Retrying after a temporary API limit or service error.",
-                            false,
+                            true,
                         );
                     }
                     tries += 1;

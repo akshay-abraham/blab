@@ -10,6 +10,8 @@ The same adapters ship through [Cargo, DNF/COPR, Arch and APT](PACKAGING.md). In
 | Clipboard | Wayland (`wl-copy`), X11 (`xclip` or `xsel`) |
 | Hold shortcut | Global Shortcuts portal, native X11/XKB, compositor press/release bindings |
 | Login | systemd user service, XDG autostart |
+| Sounds | PipeWire (`pw-play`), PulseAudio (`paplay`), ALSA (`aplay`); on demand |
+| Tray | StatusNotifierItem on Plasma; optional, no GUI toolkit |
 | Notifications | Desktop notification service through `notify-send` |
 | Lock state | freedesktop ScreenSaver, GNOME ScreenSaver, logind |
 

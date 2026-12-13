@@ -23,7 +23,7 @@
 - [ ] Choose copy only: no keyboard-control prompt; hold/release and manual paste work.
 - [ ] Enable paste: approve keyboard-only access; try editor, browser field, terminal.
 - [ ] Decline permission: recording and clipboard remain usable.
-- [ ] Skip cloud key: missing-key notification, microphone stays off.
+- [ ] Skip cloud key: error tone and missing-key explanation, microphone stays off.
 - [ ] Add key later and complete a take without repeating onboarding.
 - [ ] Speak for 60–90 seconds; check ordering, repetitions, paragraphs, chunk boundaries.
 - [ ] Lock or start another hold while paste is pending; stale paste stays cancelled.

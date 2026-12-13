@@ -2,7 +2,9 @@
 use crate::{
     audio,
     config::{self, Config},
-    desktop, store,
+    desktop,
+    feedback::{self, Event},
+    store,
     transcribe::{self, Pool},
 };
 use anyhow::{Context, Result, bail};
@@ -11,7 +13,11 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::{Child, Stdio},
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
 };
 
@@ -26,11 +32,14 @@ impl Drop for Recorder {
     }
 }
 fn interrupt(child: &Arc<Mutex<Recorder>>) {
+    interrupt_source(child, true);
+}
+fn interrupt_source(child: &Arc<Mutex<Recorder>>, requested: bool) {
     if let Ok(mut guard) = child.lock()
         && guard.child.try_wait().ok().flatten().is_none()
     {
         // SAFETY: this child is owned and has not been reaped while the lock is held.
-        guard.stop_requested = true;
+        guard.stop_requested |= requested;
         unsafe {
             libc::kill(guard.child.id() as i32, libc::SIGINT);
         }
@@ -105,44 +114,69 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
     }));
     // A stalled source may stop delivering samples; bound wall time as well.
     let (timer_cancel, timer_done) = mpsc::channel::<()>();
+    let startup_timed_out = Arc::new(AtomicBool::new(false));
+    let startup_failed = startup_timed_out.clone();
     let deadline_child = native.clone();
     let maximum = cfg.max_record_seconds;
     thread::spawn(move || {
+        let began = std::time::Instant::now();
+        match timer_done.recv_timeout(std::time::Duration::from_secs(5)) {
+            Ok(()) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                startup_failed.store(true, Ordering::Relaxed);
+                interrupt(&deadline_child);
+                // A wedged recorder may ignore SIGINT. This is a one-shot
+                // deadline on the existing watchdog thread, not idle polling.
+                thread::sleep(std::time::Duration::from_millis(250));
+                if let Ok(mut guard) = deadline_child.lock()
+                    && guard.child.try_wait().ok().flatten().is_none()
+                {
+                    let _ = guard.child.kill();
+                }
+                return;
+            }
+        }
         if matches!(
-            timer_done.recv_timeout(std::time::Duration::from_secs(u64::from(maximum))),
+            timer_done.recv_timeout(
+                std::time::Duration::from_secs(u64::from(maximum)).saturating_sub(began.elapsed())
+            ),
             Err(mpsc::RecvTimeoutError::Timeout)
         ) {
             interrupt(&deadline_child);
         }
     });
     let stop = native.clone();
+    let released = Arc::new(AtomicBool::new(false));
+    let release_received = released.clone();
     // Closing the private stdin pipe is the release event; it cannot be lost in a startup race.
     thread::spawn(move || {
         let mut byte = [0];
         let _ = std::io::stdin().read(&mut byte);
+        release_received.store(true, Ordering::Relaxed);
         interrupt(&stop);
     });
     let (tx, rx) = mpsc::channel();
     let dir = path.to_path_buf();
     let config = cfg.clone();
     let stopper = native.clone();
+    let ready = timer_cancel.clone();
     let reader = thread::spawn(move || {
-        let result = audio::capture(stdout, &dir, &config, tx);
+        let result = audio::capture(stdout, &dir, &config, tx, || {
+            let _ = ready.send(());
+            feedback::emit(Event::Recording);
+        });
         // Closing stdout also stops capture when the storage ceiling or time limit is reached.
-        interrupt(&stopper);
-        if result.as_ref().is_ok_and(|(seconds, _)| *seconds >= 0.15) {
-            desktop::notify(
-                "Blab · putting a bow on that…",
-                "Recording stopped. Finishing the last bit.",
-                false,
-            );
-        }
+        let reached_limit = result
+            .as_ref()
+            .is_ok_and(|(seconds, _)| *seconds >= f64::from(config.max_record_seconds));
+        interrupt_source(&stopper, reached_limit);
+        feedback::emit(Event::Processing);
         result
     });
     // Capture is already running before notifications, credentials, or TLS client setup.
     store::state(path, "recording", 0.0, 0)?;
     crate::provider::RecordingProvider::save(path, cfg)?;
-    desktop::notify("Blab · you're on", "Keep holding. Say the thing.", false);
     store::log("recording started");
     let (mut pool, mut failed) = match Pool::new(cfg) {
         Ok(pool) => (Some(pool), None),
@@ -173,6 +207,12 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
         .join()
         .map_err(|_| anyhow::anyhow!("Audio worker panicked"))??;
     drop(timer_cancel);
+    if startup_timed_out.load(Ordering::Relaxed) {
+        bail!("No microphone audio arrived within five seconds; check the selected input");
+    }
+    if seconds == 0.0 && !released.load(Ordering::Relaxed) {
+        bail!("The recorder stopped without delivering microphone audio");
+    }
     let mut guard = native
         .lock()
         .map_err(|_| anyhow::anyhow!("Recorder lock failed"))?;
@@ -182,16 +222,16 @@ fn record_inner(path: &Path, cfg: &Config) -> Result<()> {
     if !status.success() && !stopped {
         bail!("PipeWire recording failed; check microphone availability");
     }
+    if !stopped && !released.load(Ordering::Relaxed) && seconds < f64::from(cfg.max_record_seconds)
+    {
+        bail!("Microphone recording ended unexpectedly; saved audio can be retried");
+    }
     if let Some(error) = failed {
         return Err(error);
     }
     if seconds < 0.15 || count == 0 {
         store::state(path, "empty", seconds, count)?;
-        desktop::notify(
-            "Blab · blink and you missed it",
-            "Hold the shortcut while speaking. The clipboard was kept.",
-            false,
-        );
+        feedback::emit(Event::Empty);
         return Ok(());
     }
     store::state(path, "processing", seconds, count)?;
@@ -234,26 +274,36 @@ pub fn retry(path: &Path) -> Result<()> {
 fn finish(path: &Path, seconds: f64, count: usize, paste: bool, text: &str) -> Result<()> {
     if text.trim().is_empty() {
         store::state(path, "silent", seconds, count)?;
-        desktop::notify("Blab · nothing to paste", "The clipboard was kept.", false);
+        desktop::notify(
+            "Blab · nothing to paste",
+            "No speech was transcribed. The clipboard was kept.",
+            true,
+        );
         return Ok(());
     }
     store::atomic(&path.join("transcript.txt"), text.as_bytes())?;
     store::atomic(&config::state_dir().join("latest.txt"), text.as_bytes())?;
     desktop::clipboard(text)?;
-    if paste && Config::load()?.auto_paste {
-        desktop::try_paste();
-    }
     store::state(path, "complete", seconds, count)?;
     let _ = fs::remove_file(path.join("transcript.partial.txt"));
     store::log(&format!(
         "recording complete: {:.1}s; {count} chunks",
         seconds
     ));
-    desktop::notify(
-        "Blab · your yapping is ready",
-        "On your clipboard. Ctrl+V and let it rip.",
-        false,
-    );
+    // Clipboard readiness must not wait for optional desktop input delivery.
+    if paste {
+        feedback::emit(Event::Ready);
+    } else {
+        // A recovery action runs outside the take's private feedback pipe.
+        desktop::notify(
+            "Blab · your yapping is ready",
+            "On your clipboard. Your saved audio is still here.",
+            false,
+        );
+    }
+    if paste && Config::load()?.auto_paste {
+        desktop::try_paste();
+    }
     Ok(())
 }
 pub fn sessions() -> Result<Vec<PathBuf>> {

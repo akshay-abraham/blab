@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::{
     config::{self, Config},
-    paste, store,
+    feedback::{self, Event},
+    paste, store, tray,
 };
 use anyhow::{Context, Result, bail};
 use std::{
@@ -148,7 +149,20 @@ pub fn service(start: bool, cfg: &Config) -> Result<Vec<String>> {
     }])
 }
 
+// Process tests exercise the real implementation with a private Rust helper;
+// unit tests must never open the user's desktop notification service.
+#[cfg(test)]
+pub fn notify(_title: &str, _body: &str, error: bool) {
+    if error {
+        feedback::error();
+    }
+}
+
+#[cfg(not(test))]
 pub fn notify(title: &str, body: &str, error: bool) {
+    if error {
+        feedback::error();
+    }
     // Fixed strings only. Transcript content never goes into desktop notifications.
     let mut command = std::process::Command::new("notify-send");
     command
@@ -156,6 +170,7 @@ pub fn notify(title: &str, body: &str, error: bool) {
             "--app-name=Blab",
             "--icon=io.github.blab.Dictation",
             "--hint=string:x-canonical-private-synchronous:blab",
+            "--hint=boolean:suppress-sound:true",
             "--expire-time=4000",
             if error {
                 "--urgency=critical"
@@ -222,9 +237,21 @@ pub fn try_paste() {
     match control("paste").as_deref() {
         Ok("sent") => {}
         Ok("permission-pending") => {
-            store::log("automatic paste awaiting desktop keyboard permission; text is copied")
+            store::log("automatic paste awaiting desktop keyboard permission; text is copied");
+            notify(
+                "Blab · text copied",
+                "Automatic paste is waiting for keyboard permission. You can paste the text yourself.",
+                true,
+            );
         }
-        _ => store::log("automatic paste unavailable or blocked; text is copied"),
+        _ => {
+            store::log("automatic paste unavailable or blocked; text is copied");
+            notify(
+                "Blab · text copied",
+                "Automatic paste was unavailable or blocked. You can paste the text yourself.",
+                true,
+            );
+        }
     }
 }
 pub fn control(action: &str) -> Result<String> {
@@ -277,7 +304,7 @@ fn start(active: &mut Option<Active>, release: &mut ReleaseGrace) -> Result<&'st
     let mut child = Command::new("/proc/self/exe")
         .arg("worker")
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true)
         .spawn()?;
@@ -321,11 +348,33 @@ async fn run(cfg: Config) -> Result<()> {
     let binding = &shortcuts.binding;
     store::log(&format!("listener ready; binding {binding}"));
     println!("Blab ready: hold {binding}. Release to transcribe and copy.");
-    notify(
-        "Blab · all ears",
-        &format!("Hold {binding} to speak. Release to copy the transcript."),
-        false,
-    );
+    let root = config::runtime_dir()?.join("feedback");
+    if cfg.feedback == feedback::Mode::Sounds
+        && let Err(error) = feedback::prepare(&root.join("sounds"))
+    {
+        store::log(&format!("could not prepare feedback sounds: {error}"));
+    }
+    if cfg.feedback == feedback::Mode::Sounds
+        && !crate::platform::available(feedback::playback_tool(cfg.plan().audio))
+    {
+        notify(
+            "Blab · sound feedback unavailable",
+            "Open Blab's Check setup for the playback helper, or choose notifications in Settings. Recording still works.",
+            false,
+        );
+    }
+    let (mut feedback, updates) = feedback::Controller::new();
+    let feedback_task = tokio::spawn(feedback::run(
+        updates.clone(),
+        cfg.clone(),
+        root.join("sounds"),
+    ));
+    let (activate, mut activations) = tokio::sync::mpsc::channel(1);
+    let tray_task = cfg
+        .tray_icon
+        .then(|| tokio::spawn(tray::run(updates, root.join("icons"), activate)));
+    let mut errors = feedback::errors();
+    let mut worker_output: Option<tokio::process::ChildStdout> = None;
     let mut lock = crate::lock::monitor(shortcuts.connection.clone());
     let mut screen_lock = *lock.borrow();
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
@@ -347,18 +396,34 @@ async fn run(cfg: Config) -> Result<()> {
     let mut keyboard: Option<Arc<paste::Keyboard>> = None;
     let mut paste_task: Option<tokio::task::JoinHandle<()>> = None;
     loop {
+        // Each take owns a fresh stdout pipe, so events from an old worker cannot
+        // change the next take. No sockets, polling, or capture-side task is needed.
+        if let Some((child, _)) = active.as_mut()
+            && let Some(output) = child.stdout.take()
+        {
+            worker_output = Some(output);
+            feedback.begin();
+        }
         tokio::select! {
             // Handle safety events first and queued presses before release expiry.
             biased;
             state=lock.changed()=>{
                 if state.is_err() { break; }
                 screen_lock = *lock.borrow_and_update();
-                if screen_lock == crate::lock::State::Locked { held=false; gate.block(); stop(&mut active, &mut release); }
+                if screen_lock == crate::lock::State::Locked { held=false; gate.block(); stop(&mut active, &mut release); feedback.release(); }
                 else if screen_lock == crate::lock::State::Unlocked && !held && !active.as_ref().is_some_and(|(_, input)| input.is_some()) { gate.allow(); }
                 else { gate.block(); }
             }
             _=term.recv()=>{break;}
             _=tokio::signal::ctrl_c()=>{break;}
+            byte=async { match worker_output.as_mut() {Some(output)=>output.read_u8().await,None=>std::future::pending().await} }=>{
+                match byte {
+                    Ok(byte)=>if let Some(event)=Event::decode(byte) {feedback.event(event);},
+                    Err(_)=>{worker_output=None;}
+                }
+            }
+            Some(())=errors.recv()=>{feedback.event(Event::Error);}
+            Some(())=activations.recv()=>{notify("Blab", feedback.state.label(), false);}
             result=async { match paste_setup.as_mut() { Some(setup) => setup.await, None => std::future::pending().await } }, if paste_pending=>{
                 paste_pending=false;
                 paste_setup=None;
@@ -368,7 +433,7 @@ async fn run(cfg: Config) -> Result<()> {
                         tokio::spawn(async move {monitor.monitor_close().await;});
                         keyboard=Some(device);store::log("native paste keyboard session ready");
                     }
-                    Err(error)=>{paste_problem=format!("permission-unavailable: {error}");store::log(&paste_problem);notify("Blab · clipboard still wins","Keyboard permission wasn't granted. Your words will still be saved and copied. Restart Blab to ask again.",false);}
+                    Err(error)=>{paste_problem=format!("permission-unavailable: {error}");store::log(&paste_problem);notify("Blab · clipboard still wins","Keyboard permission wasn't granted. Your words will still be saved and copied. Restart Blab to ask again.",true);}
                 }
             }
             _=async {match paste_task.as_mut(){Some(task)=>{let _=task.await;},None=>std::future::pending().await}}=>{paste_task=None;}
@@ -377,7 +442,7 @@ async fn run(cfg: Config) -> Result<()> {
                 match event {
                     Some(crate::shortcuts::Event::Pressed) if !held && screen_lock != crate::lock::State::Locked => {
                         held = true; gate.block();
-                        if start(&mut active, &mut release)? == "busy" { notify("Blab · one thought at a time", "Finishing your last take. Watch for the ready notification.", false); }
+                        if start(&mut active, &mut release)? == "busy" { notify("Blab · one thought at a time", "Finishing your last take. Try the shortcut again in a moment.", false); }
                     }
                     Some(crate::shortcuts::Event::Released) if held => {
                         held = false;
@@ -389,10 +454,15 @@ async fn run(cfg: Config) -> Result<()> {
             }
             _=release.wait()=>{
                 stop(&mut active, &mut release);
+                feedback.release();
                 if screen_lock == crate::lock::State::Unlocked && !held { gate.allow(); }
             }
             finished=async {match active.as_mut(){Some((child,_))=>child.wait().await,None=>std::future::pending().await}}=>{
                 if finished.is_err(){store::log("worker wait failed");}
+                let success=finished.is_ok_and(|status|status.success());
+                if !success && feedback.state != feedback::State::Error {notify("Blab · take interrupted", "Recording or transcription failed. Open Blab to check saved audio and retry.", false);}
+                feedback.finished(success);
+                worker_output=None;
                 release.cancel();
                 active=None;if screen_lock == crate::lock::State::Unlocked && !held {gate.allow();}
             }
@@ -417,7 +487,7 @@ async fn run(cfg: Config) -> Result<()> {
                         "paste"=>if paste_pending {"permission-pending"}else{"blocked"},
                         "can-paste"=>if gate.ticket().is_some() {"yes"}else{"no"},
                         "shutdown"=>{let _=client.write_all(b"stopping").await;break;},
-                        "stop"=>{let result=stop(&mut active, &mut release);if screen_lock == crate::lock::State::Unlocked && !held {gate.allow();}result},
+                        "stop"=>{let result=stop(&mut active, &mut release);feedback.release();if screen_lock == crate::lock::State::Unlocked && !held {gate.allow();}result},
                         "status"=>match &active {Some((_,Some(_)))=>"recording",Some(_)=>"processing",None=>"idle"},
                         _=>"unknown command",
                     };
@@ -436,6 +506,12 @@ async fn run(cfg: Config) -> Result<()> {
     }
     if let Some((mut child, _)) = active {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(8), child.wait()).await;
+    }
+    drop(feedback);
+    let _ = feedback_task.await;
+    if let Some(task) = tray_task {
+        task.abort();
+        let _ = task.await;
     }
     let _ = std::fs::remove_file(path);
     store::log("listener stopped");

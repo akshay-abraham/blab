@@ -29,13 +29,30 @@ Do not claim an upgrade passed when only a fresh install was tested. Automated A
 
 - [ ] Install and complete onboarding; open `blab` afterward.
 - [ ] Hold the shortcut, speak, and release. The microphone stops on release.
-- [ ] The result reaches the clipboard and a notification arrives.
+- [ ] The start tone follows microphone readiness; release is quiet; the ready tone follows clipboard delivery.
 - [ ] Manual paste preserves the text and paragraphs.
 - [ ] Copy-only mode requests no keyboard-control permission.
 - [ ] If enabled, automatic paste works in the application you tested. Name it.
 - [ ] The worker finishes and the listener returns to idle.
 
 If these pass, update your exact system in [SUPPORT.md](SUPPORT.md). A build or container test alone does not check off a physical desktop.
+
+## Feedback checks
+
+- [ ] Plasma: verify Blab's speech-loop tray icon in light/dark themes and at 100%/200% scale. Check idle, recording, processing and error shapes; no animation or extra microphone icon.
+- [ ] Try Feedback settings: sounds, notifications, silent; tray off independently. Restart the listener after each change.
+- [ ] Quick taps and release during startup: no delayed start tone after stop, no success tone for empty takes.
+- [ ] Failure: disconnected tone once per error episode, actionable notification, saved audio still recoverable. A later successful take resets the indicator.
+- [ ] Muted/disconnected output or missing player: recording and clipboard still work. No recursive error sounds or orphaned players.
+- [ ] Restart the Plasma panel: the icon registers again without restarting Blab.
+- [ ] Under memory/CPU pressure, record cue delay and helper memory. Test speakers, wired audio, and Bluetooth separately; do not infer audible latency from process spawn time.
+
+A private session bus exercises tray export and host restart without touching the
+real panel:
+
+```sh
+dbus-run-session -- env BLAB_TEST_PRIVATE_BUS=1 cargo test --locked tray_exports_state -- --ignored --nocapture
+```
 
 ## More checks, if you have time
 

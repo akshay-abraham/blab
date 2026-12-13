@@ -1,6 +1,6 @@
 # Hold. Yap. Paste.
 
-Blab is a Linux dictation tool written in Rust. Hold your shortcut, speak, release. The selected provider transcribes chunks while you talk; the finished text lands on your clipboard with a notification. Automatic paste is optional.
+Blab is a Linux dictation tool written in Rust. Hold your shortcut, speak, release. The selected provider transcribes chunks while you talk; the finished text lands on your clipboard with a ready tone. Automatic paste is optional.
 
 ## Install and onboard
 
@@ -42,6 +42,32 @@ Use the control center to start/stop login startup. Systemd sessions use a user 
 
 The next update adds a **5 ms shortcut-release grace**: a quick repress continues the same take. Screen lock, shutdown and explicit `blab stop` still stop capture immediately. Published 0.3.0 has no release grace. The timer runs only during a pending release, without idle polling.
 
+## Sounds and tray indicator (next update)
+
+Successful takes have two sounds: **enter** after microphone samples begin arriving,
+and **exit** when text reaches the clipboard. Releasing the shortcut stops recording
+without a sound or popup. A very short empty take leaves the clipboard alone and
+has no completion sound. Errors use the **disconnected** sound plus an explanatory
+notification; repeated reports of the same failure do not repeat the sound.
+
+On Plasma, a small Blab speech-loop icon appears in the system tray. Its shape
+changes for recording, processing and errors. It does not animate. Plasma controls
+its placement and may put it in hidden items; choose “Always shown” in tray settings
+if desired. Click the icon for its current status. The desktop's microphone privacy
+indicator remains separate. Other desktops need a StatusNotifierItem host to show
+Blab's icon; its absence does not stop recording or sounds.
+
+In **Settings**, cycle **Feedback** between sounds, notifications (start and ready),
+and silent. **Tray icon** can be disabled independently. Restart the listener after
+changing these settings. Error explanations remain enabled in every mode. Sound
+playback needs `pw-play`, `paplay`, or `aplay`, matching the saved audio adapter;
+**Check setup** reports a missing helper. Muting output also mutes the cues.
+
+Playback is best effort: output-device wakeup and Bluetooth can delay or suppress
+a cue. Capture and clipboard delivery never wait for it. Use headphones if a start
+tone from speakers is picked up by your microphone. The ready tone confirms the
+clipboard, not that a focused application accepted an automatic paste.
+
 ## Copy and optional paste
 
 New setups default to **copy only**. This opens no keyboard-control session. Keep it simple: Ctrl+V.
@@ -50,7 +76,7 @@ Choose **copy + paste** during onboarding or enable it in Settings to request ke
 
 `blab paste-status` reports disabled, pending, ready, or unavailable. If permission was denied or revoked, restart the listener to request a new session. Recording and clipboard delivery remain available when automatic paste is unavailable.
 
-Paste is one attempt into the focused application. A ready notification confirms clipboard delivery, not acceptance by an editable field. New holds and screen lock cancel pending paste. Unknown lock state blocks automatic paste. Recovery actions only copy; they do not type into your terminal.
+Paste is one attempt into the focused application. The ready cue confirms clipboard delivery, not acceptance by an editable field. New holds and screen lock cancel pending paste. Unknown lock state blocks automatic paste. Recovery actions only copy; they do not type into your terminal.
 
 ## Providers and keys
 

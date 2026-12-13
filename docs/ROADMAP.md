@@ -1,10 +1,10 @@
 # Roadmap
 
-## Next update: wording and launch
+## Next update: feedback, wording and launch
 
 - [ ] Walk through the TUI together and replace confusing, forced, or unnecessary messages.
 - [ ] Rewrite the README together: what Blab does, installation, measured performance, and how to help.
-- [ ] Keep the current feature set for this update. No new model integration.
+- [ ] Validate the two routine cues, error feedback and static Plasma tray indicator, including loaded-machine and real audio-device behavior. No new model integration.
 - [ ] Validate the new 5 ms release grace on real shortcuts; lock and explicit stop must remain immediate.
 - [ ] Release the copy changes after review.
 - [ ] Write the Reddit post in Akshay's voice and choose the other launch channels. [Launch notes](LAUNCH.md).

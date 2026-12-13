@@ -37,7 +37,9 @@ pub fn capture(
     path: &Path,
     cfg: &Config,
     tx: Sender<Chunk>,
+    started: impl FnOnce(),
 ) -> Result<(f64, usize)> {
+    let mut started = Some(started);
     let hard = (cfg.chunk_seconds as usize + 3) * RATE;
     let soft = cfg.chunk_seconds.saturating_sub(2) as usize * RATE;
     let limit = cfg.max_record_seconds as usize * RATE;
@@ -83,6 +85,11 @@ pub fn capture(
         }
         if (n - offset) % 2 == 1 {
             pending = Some(bytes[n - 1]);
+        }
+        if total > 0
+            && let Some(started) = started.take()
+        {
+            started();
         }
         let split = pcm.len() >= hard || (pcm.len() >= soft && pause.is_quiet());
         if (split || total >= limit) && pending.is_none() {
@@ -265,6 +272,35 @@ pub fn recover_live(path: &Path, _cfg: &Config) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn readiness_follows_a_complete_journaled_sample_even_when_it_is_silent() {
+        struct Bytes(std::io::Cursor<Vec<u8>>);
+        impl Read for Bytes {
+            fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+                self.0.read(&mut b[..1])
+            }
+        }
+        for length in [0, 1, 2, 8] {
+            let dir =
+                std::env::temp_dir().join(format!("blab-ready-{}-{length}", std::process::id()));
+            store::private_dir(&dir).unwrap();
+            let (tx, _rx) = std::sync::mpsc::channel();
+            let calls = std::cell::Cell::new(0);
+            capture(
+                Bytes(std::io::Cursor::new(vec![0; length])),
+                &dir,
+                &Config::default(),
+                tx,
+                || {
+                    assert!(fs::metadata(dir.join("live-0000.pcm")).unwrap().len() >= 2);
+                    calls.set(calls.get() + 1);
+                },
+            )
+            .unwrap();
+            assert_eq!(calls.get(), usize::from(length >= 2));
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+    #[test]
     fn chunks_overlap_without_losing_core_audio_and_recover_a_crashed_tail() {
         let dir = std::env::temp_dir().join(format!("blab-boundary-test-{}", std::process::id()));
         store::private_dir(&dir).unwrap();
@@ -278,7 +314,7 @@ mod tests {
             .flat_map(|s| s.to_le_bytes())
             .collect::<Vec<_>>();
         let (tx, rx) = std::sync::mpsc::channel();
-        let (_, count) = capture(std::io::Cursor::new(raw), &dir, &cfg, tx).unwrap();
+        let (_, count) = capture(std::io::Cursor::new(raw), &dir, &cfg, tx, || {}).unwrap();
         assert!(count >= 3);
         let chunks: Vec<_> = rx.into_iter().collect();
         let mut recovered = Vec::new();
@@ -336,8 +372,14 @@ mod tests {
         let samples = vec![1000i16; RATE * 2];
         let raw = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
         let (tx, rx) = std::sync::mpsc::channel();
-        let (duration, n) =
-            capture(Odd(std::io::Cursor::new(raw)), &dir, &Config::default(), tx).unwrap();
+        let (duration, n) = capture(
+            Odd(std::io::Cursor::new(raw)),
+            &dir,
+            &Config::default(),
+            tx,
+            || {},
+        )
+        .unwrap();
         assert_eq!(duration, 2.0);
         assert_eq!(n, 1);
         let chunk = rx.recv().unwrap();
