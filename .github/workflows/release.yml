@@ -2,14 +2,6 @@ name: Release
 on:
   push:
     tags: ['v[0-9]*.[0-9]*.[0-9]*']
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      packages_only:
-        description: 'Validate and publish experimental package feeds only; no crate or stable release'
-        type: boolean
-        default: true
 permissions:
   contents: read
 concurrency:
@@ -21,9 +13,8 @@ jobs:
   security:
     uses: ./.github/workflows/security.yml
   build:
-    name: Build Linux x86_64 release
+    name: Validate release tag and build
     needs: [checks, security]
-    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -36,8 +27,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Require a main-branch commit and matching Cargo version
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]
           git fetch origin main --no-tags
@@ -47,64 +37,9 @@ jobs:
           version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "blab") | .version')"
           test "$RELEASE_TAG" = "v$version"
       - run: cargo build --release --locked
-      - name: Fetch locked sources for complete dependency notices
-        run: cargo fetch --locked
-      - name: Package binary, license, docs, and checksums
-        run: |
-          mkdir -p dist/blab-linux-x86_64
-          cp target/release/blab LICENSE README.md dist/blab-linux-x86_64/
-          sh packaging/repositories/license-bundle.sh "$PWD/dist/blab-linux-x86_64/dependency-licenses"
-          printf 'Corresponding source: https://github.com/%s/archive/%s.tar.gz\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > dist/blab-linux-x86_64/SOURCE.txt
-          tar -C dist -czf dist/blab-linux-x86_64.tar.gz blab-linux-x86_64
-          cd dist
-          sha256sum blab-linux-x86_64.tar.gz > SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: linux-x86_64
-          path: |
-            dist/blab-linux-x86_64.tar.gz
-            dist/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 7
-  github-release:
-    name: Publish GitHub release
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: linux-x86_64
-          path: dist
-      - name: Sign the binary archive checksums
-        env:
-          PACKAGES_GPG_PRIVATE_KEY: ${{ secrets.PACKAGES_GPG_PRIVATE_KEY }}
-        run: |
-          export GNUPGHOME=$(mktemp -d)
-          chmod 700 "$GNUPGHOME"
-          trap 'rm -rf "$GNUPGHOME"' EXIT
-          printf '%s\n' "$PACKAGES_GPG_PRIVATE_KEY" | gpg --batch --import
-          gpg --batch --yes --local-user C8901CFC14D204147D07A098EF2686E2F0E59D2D --armor --detach-sign --output dist/SHA256SUMS.asc dist/SHA256SUMS
-      - name: Create release with verified artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
-        run: |
-          release_flags=()
-          if [[ "$RELEASE_TAG" == *-* ]]; then
-            release_flags+=(--prerelease --latest=false)
-          fi
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" dist/* --clobber
-          else
-            gh release create "$RELEASE_TAG" dist/* --verify-tag --generate-notes --title "Blab $RELEASE_TAG" "${release_flags[@]}"
-          fi
   crates-io:
     name: Publish crate using OIDC
-    needs: [build, github-release]
+    needs: build
     if: vars.CRATES_IO_TRUSTED_PUBLISHING == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -127,26 +62,19 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
           version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "blab") | .version')"
-          response="$(curl --fail --silent --show-error --max-time 30 --user-agent 'blab-release (github.com/akshay-abraham/blab)' https://crates.io/api/v1/crates/blab)"
-          published="$(jq -r --arg version "$version" '.versions | any(.num == $version)' <<< "$response")"
+          response="$(curl --fail --silent --show-error --max-time 30 https://index.crates.io/bl/ab/blab)"
+          published="$(jq -rs --arg version "$version" 'any(.vers == $version)' <<< "$response")"
           if [ "$published" = true ]; then
             echo 'Version already published; leaving the immutable crate intact.'
           else
             cargo publish --locked
           fi
 
-  repositories:
-    name: Build and publish signed Linux repositories
-    needs: [checks, security, github-release]
-    if: ${{ always() && needs.checks.result == 'success' && needs.security.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.github-release.result == 'success') }}
-    uses: ./.github/workflows/repositories.yml
-    with:
-      experimental_only: ${{ github.event_name == 'workflow_dispatch' || contains(github.ref_name, '-') }}
-    secrets: inherit
   copr:
     name: Submit native Fedora builds
-    needs: [checks, security, github-release]
-    if: ${{ always() && needs.checks.result == 'success' && needs.security.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.github-release.result == 'success') }}
+    needs: build
+    # v0.4.0 is published on crates.io only.
+    if: github.ref_name != 'v0.4.0'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: package-publishing
@@ -159,7 +87,6 @@ jobs:
       - name: Build the released commit in COPR
         env:
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
           set -euo pipefail
           config=$(mktemp)
@@ -169,7 +96,6 @@ jobs:
           version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)
           project=blab
           if [[ "$version" == *-* ]]; then project=blab-experimental; fi
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then test "$project" = blab-experimental; fi
           copr-cli --config "$config" buildscm "akshayabraham/$project" \
             --clone-url https://github.com/akshay-abraham/blab.git \
             --commit "$GITHUB_SHA" --spec packaging/rpm/blab.spec --method make_srpm

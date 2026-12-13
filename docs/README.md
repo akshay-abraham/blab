@@ -9,7 +9,7 @@ Installation, configuration, testing and contribution guides.
 | See shipped features and remaining validation | [Release status](STATUS.md) |
 | Configure desktop integration | [Desktop adapters](PLATFORMS.md) |
 | Choose a speech provider | [Provider guide](PROVIDERS.md) |
-| Install through Cargo, DNF, Arch or APT; update an existing install | [Packages and signed repositories](PACKAGING.md) |
+| Install through Cargo or DNF; update an existing install | [Packages and signed repositories](PACKAGING.md) |
 | See what has actually worked | [System and language checklist](SUPPORT.md) |
 | Understand the speed decisions and measurements | [Performance](PERFORMANCE.md) |
 | Test your Linux configuration | [Contributor test checklist](TESTING.md) |

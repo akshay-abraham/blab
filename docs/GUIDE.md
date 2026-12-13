@@ -11,7 +11,7 @@ cargo install blab --locked
 blab setup
 ```
 
-Source builds need Rust 1.89+ and a C compiler. Binary packages are also available through [Fedora COPR](PACKAGING.md#fedora-copr), the [Arch repository](PACKAGING.md#custom-arch-repository), and [APT](PACKAGING.md#apt). Follow the one-time signed-repository instructions before installing with pacman or APT. Choose one method to avoid an older binary shadowing the new one on `PATH`.
+Source builds need Rust 1.89+ and a C compiler. The 0.4.0 update is available through Cargo. For Fedora packages from earlier releases, see the [COPR instructions](PACKAGING.md#fedora-copr). Choose one installation method to avoid an older binary shadowing the new one on `PATH`.
 
 Onboarding walks through **Desktop → Shortcut → Provider → Key/model → Paste → Go**. Groq is recommended; its key step shows [where to get an API key](https://console.groq.com/keys). A free tier is available, with limits. Other providers and desktop combinations need the testing listed in [SUPPORT.md](SUPPORT.md).
 
@@ -40,9 +40,9 @@ Key entry stays hidden. Below 80×24, resize guidance preserves your place. Nati
 
 Use the control center to start/stop login startup. Systemd sessions use a user service; other sessions use XDG autostart. Only the listener stays at login. Recording/API workers start on demand and leave after work. Only one take processes at once.
 
-The next update adds a **5 ms shortcut-release grace**: a quick repress continues the same take. Screen lock, shutdown and explicit `blab stop` still stop capture immediately. Published 0.3.0 has no release grace. The timer runs only during a pending release, without idle polling.
+Blab 0.4.0 adds a **5 ms shortcut-release grace**: a quick repress continues the same take. Screen lock, shutdown and explicit `blab stop` still stop capture immediately. Published 0.3.0 has no release grace. The timer runs only during a pending release, without idle polling.
 
-## Sounds and tray indicator (next update)
+## Sounds and tray indicator
 
 Successful takes have two sounds: **enter** after microphone samples begin arriving,
 and **exit** when text reaches the clipboard. Releasing the shortcut stops recording

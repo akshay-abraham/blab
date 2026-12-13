@@ -1,6 +1,6 @@
 # Where Blab stands
 
-**0.3.0 is released**, published on 2026-11-29 to [crates.io](https://crates.io/crates/blab), [GitHub](https://github.com/akshay-abraham/blab/releases/tag/v0.3.0), Fedora COPR, and the signed Arch/APT feeds. [Install and update commands](PACKAGING.md). Package availability and physical desktop compatibility are separate: [support matrix](SUPPORT.md).
+**0.4.0 is the Cargo release for this update.** Fedora COPR carries 0.3.0. See the [installation guide](PACKAGING.md) and [support matrix](SUPPORT.md).
 
 ## Implemented
 
@@ -37,7 +37,7 @@ KDE Wayland has real-user Groq dictation evidence. The 0.3.0 listener restores t
 
 ## Next
 
-Unreleased: two routine sound cues (recording started and clipboard ready), a disconnected cue for errors, and a static Plasma tray indicator. Feedback and tray visibility are configurable. GNOME paste permission changes are not included. See the [feedback guide](GUIDE.md#sounds-and-tray-indicator-next-update).
+Blab 0.4.0 adds two routine sound cues (recording started and clipboard ready), a disconnected cue for errors, and a static Plasma tray indicator. Feedback and tray visibility are configurable. GNOME paste permission changes are not included. See the [feedback guide](GUIDE.md#sounds-and-tray-indicator).
 
 A 5 ms shortcut-release grace catches tiny release/repress gaps without starting a new take. Screen lock, shutdown and explicit stop bypass it. The timer exists only during a pending release.
 

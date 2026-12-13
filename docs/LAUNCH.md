@@ -33,7 +33,7 @@ Start with a small number of communities where you can answer questions. Tailor 
 - Idle/active RAM figures with the exact measurement link and scope. There is no matched competitor benchmark yet.
 - A direct install/repository link and one request: test your configuration, update the checklist, report bugs.
 
-Installation order: Cargo (recommended), DNF/COPR, Arch, APT. The latter two carry a small experimental label. Link the signed-repository setup rather than suggesting an unconfigured `pacman` or `apt` can find Blab. Extra provider labels belong beside those providers, not beside the app name.
+Use Cargo for the 0.4.0 announcement. Fedora COPR carries the previous release.
 
 whisper.cpp installation/adapters are the next milestone, not a current feature. No models or inference runtimes are bundled with the default app. The README and UI text remain for our joint review; this document is a fact list, not a finished social post.
 

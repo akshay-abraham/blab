@@ -60,36 +60,7 @@ sudo dnf install blab
 blab setup
 ```
 
-Fedora 44/45, x86_64. [Repository details](docs/PACKAGING.md#fedora-copr).
-
-</details>
-
-<details>
-<summary><strong>Arch</strong> · <sub>experimental</sub></summary>
-
-Add the [signed repository once](docs/PACKAGING.md#custom-arch-repository), then:
-
-```sh
-sudo pacman -Syu blab
-blab setup
-```
-
-x86_64.
-
-</details>
-
-<details>
-<summary><strong>APT</strong> · <sub>experimental</sub></summary>
-
-Debian, Ubuntu, Mint and other compatible APT systems: add the [signed repository once](docs/PACKAGING.md#apt), then:
-
-```sh
-sudo apt update
-sudo apt install blab
-blab setup
-```
-
-amd64, glibc 2.36+.
+Fedora 44/45, x86_64. The 0.4.0 update is distributed through Cargo. [Repository details](docs/PACKAGING.md#fedora-copr).
 
 </details>
 

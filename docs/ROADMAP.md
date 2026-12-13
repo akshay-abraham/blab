@@ -9,7 +9,7 @@
 - [ ] Release the copy changes after review.
 - [ ] Write the Reddit post in Akshay's voice and choose the other launch channels. [Launch notes](LAUNCH.md).
 
-0.3.0 is already published through Cargo, Fedora COPR and signed Arch/APT feeds. Keep the [installation commands](PACKAGING.md) current and collect real install/upgrade reports rather than marking a whole distribution tested from a package build.
+Cargo carries new releases. Fedora COPR has builds from earlier releases. Keep the [installation commands](PACKAGING.md) current and collect real install/upgrade reports rather than marking a whole distribution tested from a package build.
 
 ## Help test more Linux setups
 

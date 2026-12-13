@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
+- Publish 0.4.0 through Cargo. Retire Arch and APT publication.
+- Require patched serde_json 1.0.157; refresh Serde 1.0.230 and pin-project-lite 0.2.19 to clear current RustSec findings and yanked-version warnings.
 - Replace routine start/stop/ready popups with enter and clipboard-ready tones; release stays quiet. Use the disconnected tone for errors, with explanatory notifications and duplicate-error suppression.
 - Add a static Plasma tray indicator with original Breeze-style Blab speech-loop SVGs. Publish worker state over a per-take pipe; no GUI toolkit, animation, polling or persistent playback stream.
 - Add Feedback (sounds / notifications / silent) and Tray icon settings. Native players are bounded, cancelled when obsolete, and reaped; setup checks the matching playback helper.

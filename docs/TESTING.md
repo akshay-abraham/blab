@@ -14,7 +14,7 @@ Add your installation method and distribution/version, desktop or WM/version, Wa
 
 ## Package installation and updates
 
-Use the [current install commands](PACKAGING.md). Cargo is recommended; Fedora COPR, Arch and APT packages are also published. Test one method at a time on a disposable system or a machine where changing that package is safe.
+Use the [current install commands](PACKAGING.md). Cargo carries the 0.4.0 update. Fedora COPR carries the previous release. Test one method at a time on a disposable system or a machine where changing that package is safe.
 
 - [ ] Install from the documented channel and record `command -v blab` and `blab --version`.
 - [ ] For a native repository, verify that signature checks remain enabled and package metadata refreshes without errors.
@@ -23,7 +23,7 @@ Use the [current install commands](PACKAGING.md). Cargo is recommended; Fedora C
 - [ ] Try login startup and shutdown on your real desktop; note systemd or XDG autostart.
 - [ ] If testing removal, disable login startup first. Check that the package is removed and user-owned recordings remain intact.
 
-Do not claim an upgrade passed when only a fresh install was tested. Automated Arch/APT artifact installation/removal and successful COPR builds are separate from real repository, desktop and upgrade results. Add evidence to the package table in [SUPPORT.md](SUPPORT.md#package-channels).
+Do not claim an upgrade passed when only a fresh install was tested. Successful COPR builds are separate from real repository, desktop and upgrade results. Add evidence to the package table in [SUPPORT.md](SUPPORT.md#package-channels).
 
 ## Core checklist
 
